@@ -298,7 +298,7 @@ private fun OptionGrid(
     val gap = 6.dp
     BoxWithConstraints(modifier.fillMaxWidth()) {
         // 검색 옵션을 화면 너비에 맞춰 배치할 열 수.
-        val columns = ((maxWidth + gap) / (minimumChipWidth + gap)).toInt().coerceIn(1, maxColumns)
+        val columns = ((this.maxWidth + gap) / (minimumChipWidth + gap)).toInt().coerceIn(1, maxColumns)
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             options.chunked(columns).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {

@@ -58,11 +58,11 @@ fun SearchScreen(
     BoxWithConstraints(modifier.fillMaxSize().background(Color(0xFFF7F9FC))
         .padding(horizontal = 12.dp, vertical = 8.dp).testTag("search_screen")) {
         // 현재 화면에서 레이아웃에 사용할 수 있는 세로 길이
-        val viewportHeight = maxHeight
+        val viewportHeight = this.maxHeight
         // 검색 방법 카드에 배정할 높이
-        val cardHeight = (maxHeight * .78f).coerceIn(430.dp, 600.dp)
-        // 비교하기 쉽도록 공백과 일부 기호를 줄인 값
-        val compact = maxWidth < 360.dp
+        val cardHeight = (this.maxHeight * .78f).coerceIn(430.dp, 600.dp)
+        // 검색 카드의 글자와 그림을 줄일 좁은 화면인지 여부.
+        val compact = this.maxWidth < 360.dp
         Surface(Modifier.fillMaxSize(), color = Color.White, shape = RoundedCornerShape(28.dp)) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                 .heightIn(min = viewportHeight).padding(horizontal = 12.dp, vertical = 36.dp),

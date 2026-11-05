@@ -80,7 +80,7 @@ private val PermitBlue = Color(0xFF1854B8)
 // 허가정보 상세 화면의 구분선 색
 private val PermitBorder = Color(0xFFE3EAF5)
 // 성분 코드
-private val IngredientCode = Regex("""\[[A-Z]\d+\]""")
+private val IngredientCode = Regex("""\[[A-Z]\d+]""")
 
 private enum class PermitDocument(/* 제목 리소스 ID */ val titleRes: Int, /* 부제목 리소스 ID */ val subtitleRes: Int, /* 본문 표의 위치나 화면 항목을 식별하는 표시 */ val marker: String) {
     EFFICACY(R.string.permit_efficacy, R.string.permit_efficacy_help, "01"),
@@ -506,9 +506,9 @@ private fun PermitTable(rows: List<List<String>>) {
     val columns = rows.maxOf { it.size }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         // 첫 너비
-        val firstWidth = maxOf(maxWidth * 0.36f, 108.dp)
+        val firstWidth = maxOf(this.maxWidth * 0.36f, 108.dp)
         // 결과 표에서 첫 열을 제외한 열에 배정하는 너비
-        val otherWidth = maxOf((maxWidth - firstWidth - columns.dp) / (columns - 1).coerceAtLeast(1), 88.dp)
+        val otherWidth = maxOf((this.maxWidth - firstWidth - columns.dp) / (columns - 1).coerceAtLeast(1), 88.dp)
         SelectionContainer {
             Column(
                 Modifier.horizontalScroll(rememberScrollState()).background(PermitBorder).padding(1.dp),

@@ -90,9 +90,9 @@ fun DateSelector(
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         // 일반적인 화면 너비에서는 다섯 날짜를 표시하고, 좁은 화면에서는 터치 영역을 보장한다.
-        val itemWidth = (maxWidth / 5).coerceAtLeast(64.dp)
+        val itemWidth = (this.maxWidth / 5).coerceAtLeast(64.dp)
         // 양끝 날짜도 가운데에 놓을 수 있도록 빈 공간만 확보한다. 미래 날짜를 합성하지 않는다.
-        val sidePadding = ((maxWidth - itemWidth) / 2).coerceAtLeast(0.dp)
+        val sidePadding = ((this.maxWidth - itemWidth) / 2).coerceAtLeast(0.dp)
 
         LazyRow(
             state = listState,
