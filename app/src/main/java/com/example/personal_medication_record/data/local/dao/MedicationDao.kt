@@ -1,0 +1,600 @@
+package com.example.personal_medication_record.data.local.dao
+
+import androidx.room.Dao
+import androidx.room.Embedded
+import androidx.room.Insert
+import androidx.room.Query
+import androidx.room.Relation
+import androidx.room.Transaction
+import com.example.personal_medication_record.R
+import com.example.personal_medication_record.data.local.MedicationEditException
+import com.example.personal_medication_record.data.local.entity.IntakeRecordEntity
+import com.example.personal_medication_record.data.local.entity.IntakeRecordItemEntity
+import com.example.personal_medication_record.data.local.entity.MedicationGroupEntity
+import com.example.personal_medication_record.data.local.entity.MedicationGroupItemEntity
+import com.example.personal_medication_record.data.local.entity.MedicationGroupTimeEntity
+import com.example.personal_medication_record.data.local.entity.MedicationGroupWeekdayEntity
+import com.example.personal_medication_record.domain.medication.DoseUnits
+import com.example.personal_medication_record.domain.medication.MedicationDateBounds
+import com.example.personal_medication_record.domain.medication.MedicationRegistration
+import com.example.personal_medication_record.domain.medication.MedicationSchedule
+import java.text.ParsePosition
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+import kotlinx.coroutines.flow.Flow
+
+/** 현재 약 묶음과 구성약을 묶은 조회 결과다. 회차를 직접 생성할 때 사용할 설정을 제공한다. */
+data class MedicationGroupWithItems(
+    // 복용 설정과 목표 회차를 저장하는 부모 묶음 행.
+    @Embedded val group: MedicationGroupEntity,
+    // 부모 키로 읽은 구성약 행. 해당 관계의 설정 또는 회차 스냅샷을 담는다.
+    @Relation(parentColumn = "id", entityColumn = "groupId") val items: List<MedicationGroupItemEntity>,
+)
+
+/** 편집 화면의 값 복원과 자동 예정 생성·보충에 필요한 현재 설정을 한 번에 읽는 관계 모델이다. */
+data class MedicationGroupWithSchedule(
+    // 복용 설정과 목표 회차를 저장하는 부모 묶음 행.
+    @Embedded val group: MedicationGroupEntity,
+    // 부모 키로 읽은 구성약 행. 해당 관계의 설정 또는 회차 스냅샷을 담는다.
+    @Relation(parentColumn = "id", entityColumn = "groupId") val items: List<MedicationGroupItemEntity>,
+    // 묶음에서 복약이 가능한 ISO 요일 집합. 회차 슬롯 생성기를 제한한다.
+    @Relation(parentColumn = "id", entityColumn = "groupId") val weekdays: List<MedicationGroupWeekdayEntity>,
+    // 묶음에 등록된 하루의 복용 시각. 시간순으로 정렬해 회차를 만든다.
+    @Relation(parentColumn = "id", entityColumn = "groupId") val times: List<MedicationGroupTimeEntity>,
+)
+
+/** 홈과 최근 기록에서 회차와 당시 구성약 스냅샷을 함께 표시하기 위한 Room 조회 결과다. */
+data class IntakeRecordWithItems(
+    // 회차 상태 또는 묶음 연결을 확인하기 위해 읽은 부모 회차 행.
+    @Embedded val record: IntakeRecordEntity,
+    // 부모 키로 읽은 구성약 행. 해당 관계의 설정 또는 회차 스냅샷을 담는다.
+    @Relation(parentColumn = "id", entityColumn = "recordId") val items: List<IntakeRecordItemEntity>,
+)
+
+/** 날짜별 SQL 집계 결과다. Repository가 기록 화면에서 사용할 요약 모델로 변환한다. */
+data class DailyDoseCounts(/* 회차를 묶는 현지 예정 날짜 키 */ val date: String, /* 쿼리 범위의 활성 예정 회차 수 */ val scheduledDoses: Int, /* 실제 복용 시각이 저장된 회차 수 */ val takenDoses: Int)
+
+/** 완료 기록은 한 예정당 한 행이므로 재체크해도 횟수가 중복 차감되지 않는다. */
+data class GroupIntakeProgress(
+    // 약 묶음과 하위 일정·복용 회차를 연결하는 ID
+    val groupId: Long,
+    // 해당 약 묶음에서 채워야 할 총 복용 횟수
+    val totalIntakeCount: Int?,
+    // 이미 복용 완료한 회차 수
+    val completedIntakeCount: Int,
+) {
+    /** null은 v1에서 이전된 총 횟수 미설정 상태이며, 0회와 구분한다. */
+    val remainingIntakeCount: Int? get() = totalIntakeCount?.let { (it - completedIntakeCount).coerceAtLeast(0) }
+    // 현재 작업 또는 복약 회차가 완료됐는지 여부
+    val isCompleted: Boolean get() = remainingIntakeCount == 0
+}
+
+// 완료 회차만 LEFT JOIN한다. 완료가 0건인 약 묶음도 목표 회차와 함께 반환한다.
+private const val GROUP_INTAKE_PROGRESS_SQL = """
+    SELECT g.id AS groupId, g.totalIntakeCount, COUNT(r.id) AS completedIntakeCount
+    FROM medication_groups AS g
+    LEFT JOIN intake_records AS r ON r.groupId = g.id AND r.takenAt IS NOT NULL AND r.cancelledAt IS NULL
+    WHERE g.id = :groupId
+    GROUP BY g.id
+"""
+
+/**
+ * 개인 복약 DB의 쓰기 규칙과 화면용 조회를 관리한다.
+ * 약 등록·편집·상태 변경은 부모 설정, 회차, 구성약 스냅샷이 함께 성공하거나 되돌아가도록 트랜잭션으로 묶는다.
+ */
+@Dao
+abstract class MedicationDao {
+    // insertGroup이 검증을 마친 묶음 행을 INSERT하고 새 groupId를 받는 Room 생성 메서드다.
+    @Insert
+    protected abstract suspend fun insertGroupRow(group: MedicationGroupEntity): Long
+
+    /** 신규 등록에는 총 횟수가 필수다. 구성 약의 '몇 정'과는 별개의 값이다. */
+    // registerMedication에서 호출한다. 신규 묶음에 양수인 목표 회차를 요구하고 이후 관계에 쓸 groupId를 반환한다.
+    open suspend fun insertGroup(group: MedicationGroupEntity): Long {
+        requireNotNull(group.totalIntakeCount) { "새 약 묶음에는 총 복용 횟수가 필요합니다." }
+        return insertGroupRow(group)
+    }
+
+    // insertGroupItems에서 검증한 구성약을 같은 groupId로 한꺼번에 저장한다.
+    @Insert
+    protected abstract suspend fun insertGroupItemRows(items: List<MedicationGroupItemEntity>)
+
+    // 등록·수정 트랜잭션에서 선택 요일을 저장한다. groupId와 ISO 요일이 복합키다.
+    @Insert
+    protected abstract suspend fun insertWeekdayRows(weekdays: List<MedicationGroupWeekdayEntity>)
+
+    // 등록·수정 트랜잭션에서 선택 시각을 저장한다. groupId와 HH:mm 값이 복합키다.
+    @Insert
+    protected abstract suspend fun insertTimeRows(times: List<MedicationGroupTimeEntity>)
+
+    /**
+     * 약 추가 저장에서 호출한다. 새 묶음 ID에 구성약·요일·시간을 연결하고 등록 시각 이후의 슬롯을 만든다.
+     * 3일 치에 하루 세 번이면 첫날에 지난 시간을 건너뛰어 총 아홉 회차를 저장한다.
+     * 각 회차는 실제 복용 시각이 null로 시작한다. 어느 단계든 실패하면 묶음과 하위 행이 함께 롤백된다.
+     *
+     * @param registration 화면에서 제출해 검증한 대표 이름, 기간, 복용 요일·시각 및 구성약.
+     * @param createdAt 최초 슬롯의 시간 경계로 쓰는 등록 시각(ms).
+     * @return 새 약 묶음의 PK.
+     */
+    @Transaction
+    open suspend fun registerMedication(registration: MedicationRegistration, createdAt: Long): Long {
+        // 현재 처리하는 항목을 구분하는 식별자
+        val id = insertGroup(MedicationGroupEntity(
+            name = registration.name.trim(), supplyDays = registration.supplyDays,
+            totalIntakeCount = registration.totalIntakeCount, createdAt = createdAt, updatedAt = createdAt,
+        ))
+        insertGroupItems(registration.items.map { item ->
+            MedicationGroupItemEntity(groupId = id, medicineName = item.name.trim(),
+                doseAmount = item.doseAmount, doseUnit = item.doseUnit, catalogItemId = item.catalogItemId)
+        })
+        insertWeekdayRows(registration.weekdays.sorted().map { MedicationGroupWeekdayEntity(id, it) })
+        insertTimeRows(registration.times.sorted().map { MedicationGroupTimeEntity(id, it) })
+        reconcileGroupSchedule(requireNotNull(getGroupWithSchedule(id)), createdAt)
+        return id
+    }
+
+    // 수정 트랜잭션에서 활성 묶음의 대표 이름·일수·목표를 갱신한다. 이후 회차를 같은 트랜잭션에서 재구성하므로 최초 일정 생성도 처리한 것으로 표시한다.
+    @Query("""
+        UPDATE medication_groups SET name = :name, supplyDays = :supplyDays,
+            totalIntakeCount = :total, updatedAt = :now, scheduleInitializedAt = :now
+        WHERE id = :id AND deletedAt IS NULL
+    """)
+    protected abstract suspend fun updateGroupForEdit(id: Long, name: String, supplyDays: Int, total: Int, now: Long): Int
+
+    // 수정 트랜잭션에서 현재 구성약을 교체하기 전에 묶음 설정 행만 제거한다. 기존 회차의 구성약 스냅샷은 별도 테이블에 남는다.
+    @Query("DELETE FROM medication_group_items WHERE groupId = :groupId")
+    protected abstract suspend fun deleteGroupItemsForEdit(groupId: Long)
+
+    // 수정 트랜잭션에서 선택 요일 전체를 새 설정으로 교체하기 위해 이전 관계 행을 지운다.
+    @Query("DELETE FROM medication_group_weekdays WHERE groupId = :groupId")
+    protected abstract suspend fun deleteWeekdaysForEdit(groupId: Long)
+
+    // 수정 트랜잭션에서 선택 시간 전체를 새 설정으로 교체하기 위해 이전 관계 행을 지운다.
+    @Query("DELETE FROM medication_group_times WHERE groupId = :groupId")
+    protected abstract suspend fun deleteTimesForEdit(groupId: Long)
+
+    /**
+     * 약 수정 저장에서 호출한다. 선택 회차의 현재 묶음 설정과 미래 미복용 예정만 교체한다.
+     * 완료 회차와 이미 지난 미복용 회차는 당시 스냅샷을 보존한다. 오늘 이미 지난 미복용은 오늘 예정 수에 포함한다.
+     * 새 목표에서 완료와 오늘 보존한 예정 수를 뺀 만큼 미래 회차를 만든다. 제약을 위반하면 수정 전체가 롤백된다.
+     *
+     * @param recordId 홈에서 수정 대상으로 선택한 회차의 PK. 연결된 약 묶음을 찾는 데 사용한다.
+     * @param registration 수정 양식에서 제출한 새 복약 설정.
+     * @param now 이미 지난 회차와 다시 만들 예정 회차를 나누는 수정 시각(ms).
+     */
+    @Transaction
+    open suspend fun updateMedicationFromRecord(recordId: Long, registration: MedicationRegistration, now: Long) {
+        // 사용자가 누른 카드에 해당하는 복약 회차
+        val clicked = getIntake(recordId)?.record ?: throw MedicationEditException(R.string.edit_record_missing)
+        if (clicked.cancelledAt != null) throw MedicationEditException(R.string.edit_record_cancelled)
+        // 약 묶음과 하위 복약 설정을 함께 조회한 원본 데이터
+        val source = getGroupWithSchedule(clicked.groupId) ?: throw MedicationEditException(R.string.edit_group_missing)
+        if (source.group.deletedAt != null) throw MedicationEditException(R.string.edit_group_deleted)
+        // 약 묶음의 날짜·시간순 회차 이력. 설정 수정, 목표 계산 및 보충 날짜 결정에 사용한다.
+        val records = getGroupRecords(source.group.id)
+        // 당일과 과거의 회차를 구분하는 현지 날짜 키.
+        val today = MedicationSchedule.dateAt(now)
+        // 날짜와 시각을 문자열로 변환하거나 해석하는 포맷터
+        val format = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).apply { isLenient = false }
+        // 수정 시 제거하고 새 설정으로 다시 만들 예정. 완료·취소된 회차와 수정 시각보다 지난 회차는 제외한다.
+        val future = records.filter { it.takenAt == null && it.cancelledAt == null &&
+            requireNotNull(format.parse("${it.scheduledDate} ${it.scheduledTime}")).time >= now }
+        // 이후 예정 식별자 목록
+        val futureIds = future.map { it.id }.toHashSet()
+        // 수정 후에도 기록으로 보존할 회차 목록
+        val kept = records.filterNot { it.id in futureIds }
+        // 취소되지 않고 실제 복용 시각이 있는 회차 수. 목표에서 차감해 새로 필요한 회차 수를 계산한다.
+        val completed = kept.count { it.takenAt != null && it.cancelledAt == null }
+        // 오늘 이미 시간이 지난 미복용도 그대로 남겨 기존 연장 계산과 맞춘다.
+        val pendingToday = kept.count { it.scheduledDate == today && it.takenAt == null && it.cancelledAt == null }
+        if (registration.totalIntakeCount < completed + pendingToday) {
+            throw MedicationEditException(R.string.edit_intake_count_too_small)
+        }
+        check(updateGroupForEdit(source.group.id, registration.name.trim(), registration.supplyDays,
+            registration.totalIntakeCount, now) == 1)
+        deleteGroupItemsForEdit(source.group.id)
+        deleteWeekdaysForEdit(source.group.id)
+        deleteTimesForEdit(source.group.id)
+        insertGroupItems(registration.items.map {
+            MedicationGroupItemEntity(groupId = source.group.id, medicineName = it.name.trim(),
+                doseAmount = it.doseAmount, doseUnit = it.doseUnit, catalogItemId = it.catalogItemId)
+        })
+        insertWeekdayRows(registration.weekdays.sorted().map { MedicationGroupWeekdayEntity(source.group.id, it) })
+        insertTimeRows(registration.times.sorted().map { MedicationGroupTimeEntity(source.group.id, it) })
+        future.forEach { record ->
+            deletePendingRecordItems(record.id)
+            check(deletePendingRecord(record.id, today) == 1)
+        }
+        // 수정한 부모·구성약·요일·시각을 다시 읽은 결과. 새 회차를 만들 때 사용한다.
+        val updated = requireNotNull(getGroupWithSchedule(source.group.id))
+        // 다른 회차가 이미 사용하는 예정 날짜·시각 집합
+        val occupied = kept.map { "${it.scheduledDate}:${it.scheduledTime}" }.toHashSet()
+        // 수정 전 설정으로 만들어 둔 이후 복약 일정
+        val oldFuture = future.associateBy { "${it.scheduledDate}:${it.scheduledTime}" }
+        // 수정한 목표에서 완료와 오늘 이미 지나서 보존하는 미복용을 뺀 새 예정 수.
+        val remaining = registration.totalIntakeCount - completed - pendingToday
+        MedicationSchedule.slotsFrom(registration.weekdays, registration.times, now)
+            .filter { it.key !in occupied }.take(remaining).forEach { slot ->
+                insertScheduledRecord(updated.group, updated.items, slot.date, slot.time,
+                    oldFuture[slot.key]?.isExtension ?: false)
+            }
+    }
+
+    /** 제품 함량 대신 정/포/캡슐 개수만 신규 저장한다. */
+    // 약 등록·수정에서 호출한다. 각 약의 1회 복용량과 단위를 확인한 뒤 구성약 행을 저장한다.
+    open suspend fun insertGroupItems(items: List<MedicationGroupItemEntity>) {
+        items.forEach { DoseUnits.requireValidCount(it.doseAmount, it.doseUnit) }
+        insertGroupItemRows(items)
+    }
+
+    // insertScheduledRecord와 scheduleIntake가 한 복용 시각에 해당하는 회차 행을 넣고 recordId를 얻는다.
+    @Insert
+    protected abstract suspend fun insertRecord(record: IntakeRecordEntity): Long
+
+    // 회차 생성 직후 호출한다. 새 recordId에 복용 당시 기준의 약 이름과 용량을 복사한다.
+    @Insert
+    protected abstract suspend fun insertRecordItems(items: List<IntakeRecordItemEntity>)
+
+    // scheduleIntake가 묶음과 현재 구성약을 한 트랜잭션에서 읽을 때 사용한다.
+    @Transaction
+    @Query("SELECT * FROM medication_groups WHERE id = :id")
+    abstract suspend fun getGroupWithItems(id: Long): MedicationGroupWithItems?
+
+    // 활성 묶음과 구성약을 묶어 관찰하는 조회다. 현재 화면은 회차 중심 조회를 사용한다.
+    @Transaction
+    @Query("SELECT * FROM medication_groups WHERE deletedAt IS NULL ORDER BY id")
+    abstract fun observeActiveGroups(): Flow<List<MedicationGroupWithItems>>
+
+    // 등록 직후 일정 계산, 수정 양식 로딩, 복용 상태 변경 후 일정 재계산에 사용한다.
+    @Transaction
+    @Query("SELECT * FROM medication_groups WHERE id = :id")
+    abstract suspend fun getGroupWithSchedule(id: Long): MedicationGroupWithSchedule?
+
+    // 전체 일정 보충에서 삭제되지 않은 약 묶음과 그 설정을 한 번에 읽는다.
+    @Transaction
+    @Query("SELECT * FROM medication_groups WHERE deletedAt IS NULL ORDER BY id")
+    protected abstract suspend fun getActiveGroupSchedules(): List<MedicationGroupWithSchedule>
+
+    // 편집과 보충 과정에서 그룹의 완료·미복용·취소 내역을 모두 읽는다. 마지막 예정일과 이미 점유한 슬롯을 계산하는 데 사용한다.
+    @Query("SELECT * FROM intake_records WHERE groupId = :groupId ORDER BY scheduledDate, scheduledTime, id")
+    protected abstract suspend fun getGroupRecords(groupId: Long): List<IntakeRecordEntity>
+
+    // 최초 예정 생성이 끝났음을 저장한다. 보충분을 줄인 다음 동기화에서 원래 회차를 다시 생성하는 것을 막는다.
+    @Query("UPDATE medication_groups SET scheduleInitializedAt = :initializedAt WHERE id = :groupId")
+    protected abstract suspend fun markScheduleInitialized(groupId: Long, initializedAt: Long)
+
+    // 수정 및 보충 조정에서 미복용 부모 회차를 지우기 전에 연결된 자식 스냅샷을 제거한다. FK가 RESTRICT이므로 순서를 지킨다.
+    @Query("DELETE FROM intake_record_items WHERE recordId = :recordId")
+    protected abstract suspend fun deletePendingRecordItems(recordId: Long)
+
+    // 수정 또는 보충 감소에서 당일 이후의 활성 미복용 회차만 물리 삭제한다. 삭제 수를 호출자가 확인해 예상과 다르면 롤백한다.
+    @Query("""
+        DELETE FROM intake_records WHERE id = :recordId
+        AND takenAt IS NULL AND cancelledAt IS NULL AND scheduledDate >= :today
+    """)
+    protected abstract suspend fun deletePendingRecord(recordId: Long, today: String): Int
+
+    /** 반복 호출해도 같은 회차를 중복 생성하거나 완료/지난 기록을 삭제하지 않는다. */
+    // 홈 범위 구독과 알림 갱신에서 호출한다. 활성 묶음마다 전체 회차와 현재 시각을 비교해 부족하거나 남는 미복용 예정을 조정한다.
+    @Transaction
+    open suspend fun reconcileSchedules(now: Long) {
+        getActiveGroupSchedules().forEach { reconcileGroupSchedule(it, now) }
+    }
+
+    /**
+     * 등록·자정 보충·상태 변경 트랜잭션에서 한 약 묶음의 예정 수를 조정한다.
+     * 초기화된 묶음은 목표에서 완료를 빼고 당일 이후의 활성 미복용 예정과 비교한다.
+     * 부족하면 마지막 기존 회차 다음이면서 오늘 시작 이후인 슬롯부터 추가한다.
+     * 여분이 있으면 보충 회차를 우선해 먼 예정부터 제거하며, 지난 미복용과 완료 이력은 유지한다.
+     */
+    private suspend fun reconcileGroupSchedule(source: MedicationGroupWithSchedule, now: Long) {
+        // 복용 설정과 목표 회차를 저장하는 부모 묶음 행.
+        val group = source.group
+        // 이 약 묶음에서 채워야 할 총 복용 횟수
+        val target = group.totalIntakeCount ?: return
+        // 묶음에서 복약이 가능한 ISO 요일 집합. 회차 슬롯 생성기를 제한한다.
+        val weekdays = source.weekdays.map { it.isoDay }.toSet()
+        // 묶음에 등록된 하루의 복용 시각. 시간순으로 정렬해 회차를 만든다.
+        val times = source.times.map { it.time }.sorted()
+        if (group.deletedAt != null || group.supplyDays == null || weekdays.isEmpty() || times.isEmpty() || source.items.isEmpty()) return
+        // 당일과 과거의 회차를 구분하는 현지 날짜 키.
+        val today = MedicationSchedule.dateAt(now)
+        // 약 묶음의 날짜·시간순 회차 이력. 설정 수정, 목표 계산 및 보충 날짜 결정에 사용한다.
+        var records = getGroupRecords(group.id)
+        if (group.scheduleInitializedAt == null) {
+            // 기존 데이터에서 이미 사용 중인 키 또는 항목
+            val existing = records.map { "${it.scheduledDate}:${it.scheduledTime}" }.toHashSet()
+            // 등록 시 이미 지난 시간은 제외하고 일수 × 시간 수만큼 다음 슬롯을 채운다.
+            MedicationSchedule.slotsFrom(weekdays, times, group.createdAt).take(target).forEach { slot ->
+                if (existing.add(slot.key)) insertScheduledRecord(group, source.items, slot.date, slot.time, false)
+            }
+            markScheduleInitialized(group.id, now)
+            records = getGroupRecords(group.id)
+        }
+        // 취소되지 않고 실제 복용 시각이 있는 회차 수. 목표에서 차감해 새로 필요한 회차 수를 계산한다.
+        val completed = records.count { it.takenAt != null && it.cancelledAt == null }
+        // 전체 목표 중 실제 완료하지 않은 회차 수. 현재 예정 수와 비교한다.
+        val needed = (target - completed).coerceAtLeast(0)
+        // 아직 완료되지 않아 다음 처리 대상으로 남은 항목
+        val pending = records.filter { it.takenAt == null && it.cancelledAt == null && it.scheduledDate >= today }
+        // 여분이 생기면 연장분부터, 가장 먼 미래 회차부터 줄인다.
+        val remove = pending.sortedWith(compareByDescending<IntakeRecordEntity> { it.isExtension }
+            .thenByDescending { it.scheduledDate }.thenByDescending { it.scheduledTime })
+            .take((pending.size - needed).coerceAtLeast(0))
+        remove.forEach { record ->
+            deletePendingRecordItems(record.id)
+            check(deletePendingRecord(record.id, today) == 1)
+        }
+        // 이미 남아 있는 예정까지 빼고도 모자란 회차 수. 새 보충 슬롯을 만들 때 사용한다.
+        val missing = needed - (pending.size - remove.size)
+        if (missing <= 0) return
+        records = getGroupRecords(group.id)
+        // 현재 DB에서 가장 늦은 회차. 보충을 시작할 다음 슬롯을 계산하는 기준이다.
+        val last = records.lastOrNull()
+        // 날짜와 시각을 문자열로 변환하거나 해석하는 포맷터
+        val format = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).apply { isLenient = false }
+        // 마지막 기존 회차와 겹치지 않도록 그 시각에서 1분 뒤를 보충 후보의 하한으로 잡는다.
+        val afterLast = last?.let { requireNotNull(format.parse("${it.scheduledDate} ${it.scheduledTime}")).time + 60_000 }
+        // 자정 갱신이 늦어져도 당일의 첫 보충 회차를 생성하고, 지난 날짜는 다시 채우지 않는다.
+        val startOfToday = MedicationSchedule.startOfDay(now)
+        // 기존 회차 다음이면서 오늘 이후인 시점에서 새 보충 슬롯을 찾는다.
+        val extensionStart = maxOf(startOfToday, afterLast ?: startOfToday)
+        MedicationSchedule.slotsFrom(weekdays, times, extensionStart).take(missing).forEach { slot ->
+            insertScheduledRecord(group, source.items, slot.date, slot.time, true)
+        }
+    }
+
+    // 등록·수정·미복용 보충에서 예정 한 건을 만든다. 묶음 이름 및 구성약의 스냅샷을 함께 저장해 설정 변경 이후에도 당시 기록을 표시할 수 있다.
+    private suspend fun insertScheduledRecord(
+        group: MedicationGroupEntity,
+        items: List<MedicationGroupItemEntity>,
+        date: String,
+        time: String,
+        isExtension: Boolean,
+    ): Long {
+        // DB에 저장된 복약 회차의 고유 ID
+        val recordId = insertRecord(IntakeRecordEntity(groupId = group.id, groupNameSnapshot = group.name,
+            scheduledDate = date, scheduledTime = time, isExtension = isExtension))
+        insertRecordItems(items.map {
+            IntakeRecordItemEntity(recordId = recordId, medicineNameSnapshot = it.medicineName,
+                doseAmountSnapshot = it.doseAmount, doseUnitSnapshot = it.doseUnit)
+        })
+        return recordId
+    }
+
+    // scheduleIntake가 추가 회차를 만들기 전에 완료 회차 수와 남은 목표를 한 번 조회한다.
+    @Query(GROUP_INTAKE_PROGRESS_SQL)
+    abstract suspend fun getGroupIntakeProgress(groupId: Long): GroupIntakeProgress?
+
+    // 복용 진행률을 관찰할 수 있는 DAO 진입점이다. 현재 기록 화면은 별도의 날짜별 집계를 사용한다.
+    @Query(GROUP_INTAKE_PROGRESS_SQL)
+    abstract fun observeGroupIntakeProgress(groupId: Long): Flow<GroupIntakeProgress?>
+
+    /** 총 횟수를 명시적으로 바꿀 때만 사용한다. 완료 횟수보다 작은 값으로는 변경하지 않는다. */
+    // 총 목표만 바꾸는 DAO 쿼리다. 목표가 완료 건수보다 작아지지 않도록 UPDATE 조건에서 확인한다.
+    // 일반 편집은 목표와 함께 이후 예정도 바꾸는 전체 수정 트랜잭션을 사용한다.
+    @Query("""
+        UPDATE medication_groups SET totalIntakeCount = :totalIntakeCount, updatedAt = :updatedAt
+        WHERE id = :id AND deletedAt IS NULL AND :totalIntakeCount > 0
+          AND :totalIntakeCount >= (SELECT COUNT(*) FROM intake_records
+              WHERE groupId = :id AND takenAt IS NOT NULL AND cancelledAt IS NULL)
+    """)
+    abstract suspend fun setTotalIntakeCount(id: Long, totalIntakeCount: Int, updatedAt: Long): Int
+
+    // 특정 날짜의 활성 회차와 스냅샷을 예정 시각 순으로 관찰한다. 홈의 기본 로딩은 별도 범위 쿼리를 사용한다.
+    @Transaction
+    @Query("SELECT * FROM intake_records WHERE scheduledDate = :date AND cancelledAt IS NULL ORDER BY scheduledTime, id")
+    abstract fun observeIntakes(date: String): Flow<List<IntakeRecordWithItems>>
+
+    /** 홈에 표시할 앞뒤 한 달을 한 번에 읽고, 범위 안의 DB 변경을 계속 관찰한다. */
+    // 홈 범위 캐시용이다. 취소되지 않은 회차와 관련 스냅샷을 날짜·예정 시각 순으로 읽고 Room 변경을 관찰한다.
+    @Transaction
+    @Query("""
+        SELECT * FROM intake_records
+        WHERE scheduledDate >= :fromDate AND scheduledDate < :toDateExclusive AND cancelledAt IS NULL
+        ORDER BY scheduledDate, scheduledTime, id
+    """)
+    abstract fun observeIntakesInRange(fromDate: String, toDateExclusive: String): Flow<List<IntakeRecordWithItems>>
+
+    // 알림 스케줄러가 기준일에 남은 알림 대상을 찾는다. 삭제된 묶음, 취소된 회차, 이미 복용한 회차는 조회에서 제외한다.
+    @Query("""
+        SELECT r.* FROM intake_records AS r
+        JOIN medication_groups AS g ON g.id = r.groupId AND g.deletedAt IS NULL
+        WHERE r.scheduledDate = :date AND r.takenAt IS NULL AND r.cancelledAt IS NULL
+        ORDER BY r.scheduledTime, r.id
+    """)
+    abstract suspend fun getPendingReminders(date: String): List<IntakeRecordEntity>
+
+    // 알림 스케줄러가 오늘 이후의 가장 빠른 미복용 회차를 별도로 예약하기 위해 사용한다.
+    @Query("""
+        SELECT r.* FROM intake_records AS r
+        JOIN medication_groups AS g ON g.id = r.groupId AND g.deletedAt IS NULL
+        WHERE r.scheduledDate > :date AND r.takenAt IS NULL AND r.cancelledAt IS NULL
+        ORDER BY r.scheduledDate, r.scheduledTime, r.id LIMIT 1
+    """)
+    abstract suspend fun getNextDayReminder(date: String): IntakeRecordEntity?
+
+    // 알림 완료 처리 직전에 회차가 눌린 날짜의 활성 미복용 대상인지 확인한다. 중복 알림 동작을 걸러내는 조건이다.
+    @Query("""
+        SELECT EXISTS(SELECT 1 FROM intake_records AS r
+        JOIN medication_groups AS g ON g.id = r.groupId AND g.deletedAt IS NULL
+        WHERE r.id = :id AND r.scheduledDate = :date AND r.takenAt IS NULL AND r.cancelledAt IS NULL)
+    """)
+    protected abstract suspend fun isReminderPending(id: Long, date: String): Boolean
+
+    // 알림 수신기 또는 복구 Worker에서 호출한다. 아직 완료 가능한 회차일 때만 실제 탭 시각으로 반영한다.
+    @Transaction
+    open suspend fun completeFromReminder(id: Long, tappedAt: Long) {
+        if (isReminderPending(id, MedicationSchedule.dateAt(tappedAt))) {
+            setTakenAndReconcile(id, true, tappedAt)
+        }
+    }
+
+    // 홈 날짜 줄과 날짜 직접 선택에 사용한다. 취소되지 않은 첫·마지막 회차 날짜를 집계하고 비어 있으면 두 값 모두 null이다.
+    @Query("""
+        SELECT MIN(scheduledDate) AS firstDate, MAX(scheduledDate) AS lastDate
+        FROM intake_records WHERE cancelledAt IS NULL
+    """)
+    abstract fun observeIntakeDateBounds(): Flow<MedicationDateBounds>
+
+    // 약 수정·삭제 및 상태 전환에서 ID로 회차와 그 당시 구성약 스냅샷을 함께 읽는다.
+    @Transaction
+    @Query("SELECT * FROM intake_records WHERE id = :id")
+    abstract suspend fun getIntake(id: Long): IntakeRecordWithItems?
+
+    /** 현재 약 정보와 당시 구성 스냅샷을 같은 트랜잭션에서 조회·저장한다. */
+    // 특정 날짜와 시각에 한 회차를 직접 만드는 DAO 진입점이다. 자동 등록에서는 별도의 일정 생성 흐름을 사용한다.
+    @Transaction
+    open suspend fun scheduleIntake(groupId: Long, date: String, time: String): Long {
+        requireDateTime(date, time)
+        // 약 묶음과 하위 복약 설정을 함께 조회한 원본 데이터
+        val source = requireNotNull(getGroupWithItems(groupId)) { "약 묶음을 찾을 수 없습니다." }
+        require(source.group.deletedAt == null && source.items.isNotEmpty())
+        source.items.forEach { DoseUnits.requireValidCount(it.doseAmount, it.doseUnit) }
+        check(requireNotNull(getGroupIntakeProgress(groupId)).remainingIntakeCount != 0) { "총 복용 횟수를 모두 완료했습니다." }
+        // DB에 저장된 복약 회차의 고유 ID
+        val recordId = insertRecord(IntakeRecordEntity(
+            groupId = groupId, groupNameSnapshot = source.group.name, scheduledDate = date, scheduledTime = time,
+        ))
+        insertRecordItems(source.items.map {
+            IntakeRecordItemEntity(recordId = recordId, medicineNameSnapshot = it.medicineName,
+                doseAmountSnapshot = it.doseAmount, doseUnitSnapshot = it.doseUnit)
+        })
+        return recordId
+    }
+
+    /** 미복용은 횟수를 줄이지 않는다. 완료 취소는 항상 허용하며 목표 초과 체크는 SQL 안에서 처리한다. */
+    // setTakenAndReconcile이 완료 타임스탬프를 쓰거나 null로 지울 때 호출한다. 새 완료는 같은 묶음의 완료 합계가 목표를 넘지 않을 때만 저장한다.
+    @Query("""
+        UPDATE intake_records SET takenAt = :takenAt
+        WHERE id = :id AND cancelledAt IS NULL
+          AND (:takenAt IS NULL OR takenAt IS NOT NULL OR EXISTS (
+              SELECT 1 FROM medication_groups AS g WHERE g.id = intake_records.groupId
+                AND (g.totalIntakeCount IS NULL OR g.totalIntakeCount > (
+                    SELECT COUNT(*) FROM intake_records AS completed
+                    WHERE completed.groupId = g.id AND completed.takenAt IS NOT NULL AND completed.cancelledAt IS NULL
+                ))
+          ))
+    """)
+    abstract suspend fun setTakenAt(id: Long, takenAt: Long?): Int
+
+    /** 당일 복용 상태와 연장 회차를 원자적으로 변경한다. */
+    // 홈 버튼과 알림 완료 동작에서 호출한다. 회차가 버튼을 누른 날짜의 취소되지 않은 건인지 검증한 뒤, 상태와 보충 일정을 함께 반영한다.
+    @Transaction
+    open suspend fun setTakenAndReconcile(id: Long, taken: Boolean, now: Long) {
+        // 회차 상태 또는 묶음 연결을 확인하기 위해 읽은 부모 회차 행.
+        val record = requireNotNull(getIntake(id)).record
+        require(record.cancelledAt == null)
+        require(record.scheduledDate == MedicationSchedule.dateAt(now)) { "오늘 회차만 복용 상태를 바꿀 수 있습니다." }
+        check(setTakenAt(id, if (taken) now else null) == 1) { "복용 횟수를 확인해 주세요." }
+        getGroupWithSchedule(record.groupId)?.let { reconcileGroupSchedule(it, now) }
+    }
+
+    // 묶음 이름만 바꾸는 DAO 쿼리다. 이후 예정까지 수정하는 일반 편집은 updateMedicationFromRecord를 사용한다.
+    @Query("UPDATE medication_groups SET name = :name, updatedAt = :updatedAt WHERE id = :id AND deletedAt IS NULL")
+    abstract suspend fun renameGroup(id: Long, name: String, updatedAt: Long): Int
+
+    // archiveGroup에서 묶음의 deletedAt을 기록한다. 이후 새 예정 생성과 알림 대상에서 제외할 기준이다.
+    @Query("UPDATE medication_groups SET deletedAt = :deletedAt, updatedAt = :deletedAt WHERE id = :id AND deletedAt IS NULL")
+    protected abstract suspend fun markGroupDeleted(id: Long, deletedAt: Long): Int
+
+    // archiveGroup에서 날짜·시간 경계 이후의 미완료 회차에 cancelledAt을 기록한다. 완료된 회차는 보존한다.
+    @Query("""
+        UPDATE intake_records SET cancelledAt = :cancelledAt
+        WHERE groupId = :groupId AND takenAt IS NULL AND cancelledAt IS NULL
+        AND (scheduledDate > :date OR (scheduledDate = :date AND scheduledTime >= :time))
+    """)
+    protected abstract suspend fun cancelUpcoming(groupId: Long, date: String, time: String, cancelledAt: Long)
+
+    // 홈에서 오늘의 미복용 카드를 직접 삭제한 경우에만 선택된 회차를 별도로 취소한다. 그날 이미 시간이 지났어도 선택한 회차에는 적용한다.
+    @Query("""
+        UPDATE intake_records SET cancelledAt = :cancelledAt
+        WHERE id = :id AND scheduledDate = :today AND takenAt IS NULL AND cancelledAt IS NULL
+    """)
+    protected abstract suspend fun cancelSelectedToday(id: Long, today: String, cancelledAt: Long)
+
+    // archiveMedicationFromRecord가 사용한다. 묶음의 비활성화와 이후 미복용 예정 취소를 한 트랜잭션으로 실행한다.
+    @Transaction
+    open suspend fun archiveGroup(id: Long, date: String, time: String, deletedAt: Long) {
+        requireDateTime(date, time)
+        markGroupDeleted(id, deletedAt)
+        cancelUpcoming(id, date, time, deletedAt)
+    }
+
+    /**
+     * 홈에서 삭제를 확인했을 때 해당 묶음에 삭제 시각을 남기고 이후의 미복용 예정을 취소한다.
+     * 취소 경계는 분 단위로 올림해 이미 시간이 지난 다른 회차를 보존한다.
+     * 직접 고른 회차가 당일 미복용이면 별도로 취소한다. 완료 회차와 당시 구성약 스냅샷은 이력에 남긴다.
+     */
+    @Transaction
+    open suspend fun archiveMedicationFromRecord(recordId: Long, deletedAt: Long) {
+        // 회차 상태 또는 묶음 연결을 확인하기 위해 읽은 부모 회차 행.
+        val record = requireNotNull(getIntake(recordId)) { "삭제할 약 정보를 찾을 수 없습니다." }.record
+        // 삭제 또는 수정 조건을 판단하는 기준 시각
+        val cutoff = Calendar.getInstance().apply {
+            timeInMillis = deletedAt
+            // 예정은 분 단위다. 13:00:30에 삭제해도 이미 지난 13:00 기록은 보존한다.
+            if (get(Calendar.SECOND) != 0 || get(Calendar.MILLISECOND) != 0) add(Calendar.MINUTE, 1)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        // 삭제 경계 또는 현재 기준을 Room의 YYYY-MM-DD 키로 변환한 값.
+        val date = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(cutoff.time)
+        // 삭제 요청 시각을 분 단위로 올린 HH:mm 경계. 같은 날의 취소 범위를 제한한다.
+        val time = SimpleDateFormat("HH:mm", Locale.ROOT).format(cutoff.time)
+        archiveGroup(record.groupId, date, time, deletedAt)
+        cancelSelectedToday(recordId, MedicationSchedule.dateAt(deletedAt), deletedAt)
+    }
+
+    /** 실제 복용 완료한 기록만 월 제한 없이 복용 시각의 최신순으로 조회한다. */
+    // 기록 화면의 최근 목록에 사용한다. 실제 복용 완료 시각 내림차순으로 읽고 같은 시각이면 회차 ID가 큰 행을 먼저 보여 준다.
+    @Transaction
+    @Query("""
+        SELECT * FROM intake_records
+        WHERE cancelledAt IS NULL AND takenAt IS NOT NULL
+        ORDER BY takenAt DESC, id DESC
+        LIMIT :limit
+    """)
+    abstract fun observeRecentIntakes(limit: Int): Flow<List<IntakeRecordWithItems>>
+
+    /** 캘린더 완료 여부는 오늘을 포함한 각 날짜의 전체 예정 회차를 기준으로 판단한다. */
+    // 기록 캘린더와 월별 현황에서 사용한다. 기준일까지 날짜별 전체 예정과 완료 횟수를 집계해 전부·일부·미복용 판정에 사용한다.
+    @Query("""
+        SELECT scheduledDate AS date, COUNT(*) AS scheduledDoses,
+               SUM(CASE WHEN takenAt IS NOT NULL THEN 1 ELSE 0 END) AS takenDoses
+        FROM intake_records
+        WHERE cancelledAt IS NULL AND scheduledDate >= :fromDate AND scheduledDate < :toDateExclusive
+          AND scheduledDate <= :asOfDate
+        GROUP BY scheduledDate ORDER BY scheduledDate
+    """)
+    abstract fun observeDailyCalendarCounts(
+        fromDate: String, toDateExclusive: String, asOfDate: String,
+    ): Flow<List<DailyDoseCounts>>
+
+    /** 시간이 지난 회차의 통계용 집계. 캘린더의 하루 전체 완료 판정과 구분한다. */
+    // 현재 시각까지 도래한 일정과 미리 완료한 회차의 집계용 쿼리다. 현재 기록 화면의 월별 캘린더는 하루 전체를 세는 쿼리를 사용한다.
+    @Query("""
+        SELECT scheduledDate AS date, COUNT(*) AS scheduledDoses,
+               SUM(CASE WHEN takenAt IS NOT NULL THEN 1 ELSE 0 END) AS takenDoses
+        FROM intake_records
+        WHERE cancelledAt IS NULL AND scheduledDate >= :fromDate AND scheduledDate < :toDateExclusive
+          AND (scheduledDate < :asOfDate OR (scheduledDate = :asOfDate AND
+               (scheduledTime <= :asOfTime OR takenAt IS NOT NULL)))
+        GROUP BY scheduledDate ORDER BY scheduledDate
+    """)
+    abstract fun observeDailyDoseCounts(
+        fromDate: String, toDateExclusive: String, asOfDate: String, asOfTime: String,
+    ): Flow<List<DailyDoseCounts>>
+}
+
+// 직접 회차를 만들거나 삭제 경계를 적용하기 전에 날짜와 시간을 엄격히 파싱한다. 문자열 뒤의 잘못된 입력도 거른다.
+private fun requireDateTime(date: String, time: String) {
+    require(Regex("\\d{4}-\\d{2}-\\d{2}").matches(date))
+    // 날짜와 시각을 문자열로 변환하거나 해석하는 포맷터
+    val format = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply { isLenient = false }
+    // 현재 읽거나 처리 중인 위치
+    val position = ParsePosition(0)
+    require(format.parse(date, position) != null && position.index == date.length) { "유효하지 않은 예정 날짜입니다." }
+    require(Regex("([01]\\d|2[0-3]):[0-5]\\d").matches(time))
+}

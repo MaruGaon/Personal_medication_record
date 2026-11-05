@@ -1,0 +1,196 @@
+package com.example.personal_medication_record.ui.home.components
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.personal_medication_record.R
+import com.example.personal_medication_record.ui.home.MedicationUiItem
+import com.example.personal_medication_record.ui.localizedContentDescription
+
+// 홈에 약 회차 한 개를 표시한다. 복용 전환 버튼, 길게 눌러 편집, 오른쪽 밀기 삭제 확인 이벤트를 연결한다.
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@Composable
+internal fun MedicationCard(
+    medication: MedicationUiItem,
+    onLongClick: () -> Unit,
+    onSwipeDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+    onTakenChanged: ((Boolean) -> Unit)? = null,
+) {
+    // 상태 색상
+    val statusColor = if (medication.isTaken) Color(0xFF00A24F) else Color(0xFFEE3E43)
+    // 상태 배경
+    val statusBackground = if (medication.isTaken) Color(0xFFDFF7EA) else Color(0xFFFFE9EA)
+    // 접근성 메뉴의 약 삭제 버튼에 제공할 설명
+    val deleteActionLabel = stringResource(R.string.delete_medication)
+    // 스와이프 상태
+    val swipeState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            if (value == SwipeToDismissBoxValue.StartToEnd) onSwipeDelete()
+            // 확인 팝업만 열고 카드는 원위치로 되돌린다. 실제 삭제는 확인 후 실행한다.
+            false
+        },
+        positionalThreshold = { distance -> distance * .35f },
+    )
+    SwipeToDismissBox(
+        state = swipeState,
+        modifier = modifier.fillMaxWidth().semantics {
+            customActions = listOf(CustomAccessibilityAction(deleteActionLabel) { onSwipeDelete(); true })
+        },
+        enableDismissFromStartToEnd = true,
+        enableDismissFromEndToStart = false,
+        backgroundContent = {
+            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp)).background(Color(0xFFFFE9EA))
+                .padding(horizontal = 24.dp), contentAlignment = Alignment.CenterStart) {
+                Text(stringResource(R.string.delete), color = Color(0xFFEE3E43), fontWeight = FontWeight.Bold)
+            }
+        },
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                .combinedClickable(
+                    role = Role.Button,
+                    onLongClickLabel = stringResource(R.string.edit_medication),
+                    onClick = {}, onLongClick = onLongClick,
+                ),
+            color = if (medication.isTaken) Color(0xFFF1FBF5) else Color.White,
+            shape = RoundedCornerShape(24.dp),
+            shadowElevation = 1.dp,
+        ) {
+            Row(
+                modifier = Modifier.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(Modifier.size(60.dp).background(statusBackground, CircleShape), contentAlignment = Alignment.Center) {
+                    Image(
+                        painter = painterResource(R.drawable.home_medication_capsule_v1),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size(48.dp),
+                    )
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(medication.timeLabel, color = Color(0xFF455164), fontSize = 15.sp)
+                    Text(medication.name, color = Color(0xFF101827), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text(buildAnnotatedString {
+                        withStyle(SpanStyle(color = Color(0xFF647084), fontSize = 14.sp)) {
+                            append(medication.doseLabel)
+                        }
+                        if (medication.isTaken) medication.takenTimeLabel?.let { time ->
+                            withStyle(SpanStyle(color = statusColor, fontSize = 12.sp, fontWeight = FontWeight.Medium)) {
+                                append(" · $time")
+                            }
+                        }
+                    }, lineHeight = 18.sp)
+                }
+                Surface(color = statusBackground, shape = RoundedCornerShape(14.dp),
+                    modifier = if (onTakenChanged != null) Modifier.clip(RoundedCornerShape(14.dp))
+                        .clickable(role = Role.Button) { onTakenChanged(!medication.isTaken) }
+                        .localizedContentDescription(if (medication.isTaken) stringResource(R.string.mark_missed) else stringResource(R.string.mark_taken))
+                    else Modifier) {
+                    Row(Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Canvas(Modifier.size(18.dp)) {
+                            // 선 너비
+                            val strokeWidth = 2.4.dp.toPx()
+                            if (medication.isTaken) {
+                                drawLine(statusColor, Offset(size.width * .12f, size.height * .5f),
+                                    Offset(size.width * .4f, size.height * .78f), strokeWidth, StrokeCap.Round)
+                                drawLine(statusColor, Offset(size.width * .4f, size.height * .78f),
+                                    Offset(size.width * .9f, size.height * .22f), strokeWidth, StrokeCap.Round)
+                            } else {
+                                drawCircle(statusColor, radius = size.minDimension * .43f, style = Stroke(strokeWidth))
+                                drawLine(statusColor, center, Offset(center.x, size.height * .25f), strokeWidth, StrokeCap.Round)
+                                drawLine(statusColor, center, Offset(size.width * .7f, size.height * .64f), strokeWidth, StrokeCap.Round)
+                            }
+                        }
+                        Text(if (medication.isTaken) stringResource(R.string.taken) else stringResource(R.string.missed), color = statusColor,
+                            fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// 홈 목록 마지막에서 약 등록 화면을 여는 추가 버튼을 그린다.
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun AddMedicationButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+            .background(Color.White)
+            .drawBehind {
+                // 선 너비
+                val strokeWidth = 1.5.dp.toPx()
+                drawRoundRect(
+                    color = Color(0xFFDDE3EB), topLeft = Offset(strokeWidth / 2, strokeWidth / 2),
+                    size = Size(size.width - strokeWidth, size.height - strokeWidth),
+                    cornerRadius = CornerRadius(24.dp.toPx()),
+                    style = Stroke(strokeWidth, pathEffect = PathEffect.dashPathEffect(floatArrayOf(9.dp.toPx(), 5.dp.toPx()))),
+                )
+            }
+            .combinedClickable(role = Role.Button, onClick = onClick)
+            .defaultMinSize(minHeight = 132.dp).padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+    ) {
+        Box(Modifier.size(44.dp).background(Color(0xFFF3F5F8), CircleShape), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.size(22.dp)) {
+                // 홈 약 카드 아이콘을 그릴 때 쓰는 상태별 강조색.
+                val color = Color(0xFF8C98A8)
+                drawLine(color, Offset(center.x, 0f), Offset(center.x, size.height), 2.5.dp.toPx(), StrokeCap.Round)
+                drawLine(color, Offset(0f, center.y), Offset(size.width, center.y), 2.5.dp.toPx(), StrokeCap.Round)
+            }
+        }
+        Text(stringResource(R.string.add_medication_action), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF455164))
+    }
+}

@@ -1,0 +1,186 @@
+package com.example.personal_medication_record.ui.history
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.personal_medication_record.R
+import com.example.personal_medication_record.ui.localizedContentDescription
+import com.example.personal_medication_record.ui.medication.MedicationWeekday
+
+// 기록 화면에 선택 월의 날짜 칸, 상태 범례 및 월 이동을 표시한다.
+@Composable
+fun MonthlyMedicationCalendar(
+    uiState: HistoryUiState,
+    onMonthChanged: (HistoryMonth) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // 월 제목과 그리드 날짜를 구성하는 현재 선택 연월.
+    val month = uiState.displayedMonth
+    // 달력 날짜를 주 단위로 나눈 목록
+    val weeks = remember(month) { calendarDays(month).chunked(7) }
+
+    Surface(modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
+        color = Color.White, shadowElevation = 3.dp) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(R.string.history_calendar_title, month.month), fontWeight = FontWeight.Bold, fontSize = 18.sp,
+                    color = Color(0xFF101E36), modifier = Modifier.weight(1f))
+                Surface(color = Color(0xFFF0F7FF), shape = CircleShape) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        MonthArrow(previous = true, enabled = month.canMovePrevious,
+                            onClick = { onMonthChanged(month.previous()) })
+                        Text(stringResource(R.string.calendar_year_month, month.year, month.month), fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                            color = Color(0xFF172C50), modifier = Modifier.testTag("history_month"))
+                        MonthArrow(previous = false, enabled = month.canMoveNext,
+                            onClick = { onMonthChanged(month.next()) })
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth()) {
+                MedicationWeekday.entries.forEach { weekday ->
+                    Text(stringResource(weekday.labelRes), modifier = Modifier.weight(1f), textAlign = TextAlign.Center,
+                        fontSize = 14.sp, color = Color(0xFF536789))
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                weeks.forEach { week ->
+                    Row(Modifier.fillMaxWidth()) {
+                        week.forEach { day ->
+                            // 현재 날짜 칸이나 범례가 표시하는 복용 상태.
+                            val status = if (day.isCurrentMonth) {
+                                uiState.dailySummaries[day.day]?.status ?: DayIntakeStatus.NO_SCHEDULE
+                            } else DayIntakeStatus.NO_SCHEDULE
+                            CalendarDay(day, status, Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                listOf(DayIntakeStatus.COMPLETED, DayIntakeStatus.PARTIAL, DayIntakeStatus.MISSED)
+                    .forEachIndexed { index, status ->
+                        if (index > 0) VerticalDivider(Modifier.height(16.dp), color = Color(0xFFDDE7F4))
+                        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            IntakeStatusIcon(status, Modifier.size(17.dp))
+                            Text(stringResource(status.labelRes), fontSize = 11.sp, color = Color(0xFF435879))
+                        }
+                    }
+            }
+        }
+    }
+}
+
+// 월별 캘린더에서 이전 또는 다음 달로 이동하는 버튼을 그린다.
+@Composable
+private fun MonthArrow(previous: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    IconButton(onClick = onClick, enabled = enabled,
+        modifier = Modifier.size(40.dp).localizedContentDescription(if (previous) stringResource(R.string.previous_month) else stringResource(R.string.next_month))) {
+        Canvas(Modifier.size(16.dp)) {
+            // 스와이프나 이동 방향을 나타내는 값
+            val direction = if (previous) -1 else 1
+            // 달력 복용 상태 아이콘에 사용할 강조색.
+            val color = Color(0xFF244773).copy(alpha = if (enabled) 1f else .3f)
+            // 화살표 끝점 또는 현재 표시할 안내
+            val tip = Offset(center.x + direction * size.width * .2f, center.y)
+            drawLine(color, Offset(center.x - direction * size.width * .15f, size.height * .15f),
+                tip, 2.dp.toPx(), StrokeCap.Round)
+            drawLine(color, tip, Offset(center.x - direction * size.width * .15f, size.height * .85f),
+                2.dp.toPx(), StrokeCap.Round)
+        }
+    }
+}
+
+// 한 날짜 칸을 현재 월 여부와 복용 상태에 맞게 표시한다.
+@Composable
+private fun CalendarDay(day: HistoryCalendarDay, status: DayIntakeStatus, modifier: Modifier = Modifier) {
+    // 날짜 칸의 복용 상태나 월 소속을 표시하는 배경색.
+    val background = if (!day.isCurrentMonth) Color(0xFFF5F7FA) else when (status) {
+        DayIntakeStatus.COMPLETED -> Color(0xFFEAF4FF)
+        DayIntakeStatus.PARTIAL -> Color(0xFFFFF6E2)
+        DayIntakeStatus.MISSED -> Color(0xFFFFEEF1)
+        DayIntakeStatus.NO_SCHEDULE -> Color(0xFFF5F7FA)
+    }
+    Box(modifier.aspectRatio(1f).padding(2.dp).testTag("history_day_${day.dateKey}")
+        .localizedContentDescription(
+            stringResource(R.string.calendar_date_status, day.year, day.month, day.day, stringResource(status.labelRes)),
+            mergeDescendants = true,
+        )
+        .background(background, CircleShape), contentAlignment = Alignment.Center) {
+        if (day.isCurrentMonth && status != DayIntakeStatus.NO_SCHEDULE) {
+            Column(Modifier.fillMaxSize().padding(vertical = 2.dp).clearAndSetSemantics {},
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
+                Text(day.day.toString(), fontSize = 12.sp, lineHeight = 14.sp, color = Color(0xFF142340))
+                IntakeStatusIcon(status, Modifier.size(16.dp), filled = status != DayIntakeStatus.MISSED)
+            }
+        } else {
+            Text(day.day.toString(), fontSize = 13.sp,
+                color = if (day.isCurrentMonth) Color(0xFF667995) else Color(0xFFB9C5D6),
+                modifier = Modifier.clearAndSetSemantics {})
+        }
+    }
+}
+
+// 달력 날짜와 상태 범례의 완료·일부 누락·미복용 표시를 그린다.
+@Composable
+private fun IntakeStatusIcon(status: DayIntakeStatus, modifier: Modifier = Modifier, filled: Boolean = true) {
+    Canvas(modifier) {
+        // 달력 복용 상태 아이콘에 사용할 강조색.
+        val color = when (status) {
+            DayIntakeStatus.COMPLETED -> Color(0xFF3388FF)
+            DayIntakeStatus.PARTIAL -> Color(0xFFFFBD3E)
+            DayIntakeStatus.MISSED -> Color(0xFFF35B70)
+            DayIntakeStatus.NO_SCHEDULE -> Color(0xFFB9C5D6)
+        }
+        if (filled) drawCircle(color)
+        // 아이콘이나 상태 기호에 쓰는 색
+        val markColor = if (filled) Color.White else color
+        // 완료·일부 누락·미복용 아이콘의 선 두께.
+        val stroke = size.minDimension * .13f
+        when (status) {
+            DayIntakeStatus.COMPLETED -> {
+                drawLine(markColor, Offset(size.width * .27f, size.height * .52f),
+                    Offset(size.width * .44f, size.height * .69f), stroke, StrokeCap.Round)
+                drawLine(markColor, Offset(size.width * .44f, size.height * .69f),
+                    Offset(size.width * .75f, size.height * .33f), stroke, StrokeCap.Round)
+            }
+            DayIntakeStatus.PARTIAL -> drawLine(markColor, Offset(size.width * .28f, center.y),
+                Offset(size.width * .72f, center.y), stroke, StrokeCap.Round)
+            DayIntakeStatus.MISSED -> {
+                drawLine(markColor, Offset(size.width * .3f, size.height * .3f),
+                    Offset(size.width * .7f, size.height * .7f), stroke, StrokeCap.Round)
+                drawLine(markColor, Offset(size.width * .7f, size.height * .3f),
+                    Offset(size.width * .3f, size.height * .7f), stroke, StrokeCap.Round)
+            }
+            DayIntakeStatus.NO_SCHEDULE -> Unit
+        }
+    }
+}

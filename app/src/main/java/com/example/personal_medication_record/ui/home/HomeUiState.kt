@@ -1,0 +1,87 @@
+package com.example.personal_medication_record.ui.home
+
+import com.example.personal_medication_record.ui.home.components.DateSelectorItem
+import com.example.personal_medication_record.ui.home.components.DateSelectorScrollRequest
+import com.example.personal_medication_record.ui.medication.MedicationTime
+import com.example.personal_medication_record.ui.medication.MedicationWeekday
+import com.example.personal_medication_record.domain.medication.MedicationRegistration
+import com.example.personal_medication_record.domain.medication.MedicationRegistrationItem
+
+/** DB Entity 대신 화면에 필요한 값만 전달한다. medications는 선택 날짜의 목록이다. */
+data class HomeUiState(
+    // 홈 가로 날짜 줄에 표시할 날짜와 요일.
+    val dates: List<DateSelectorItem>,
+    // 사용자가 선택한 날짜의 DB 조회 키
+    val selectedDateKey: String,
+    // 선택한 날짜를 화면에 보여 주는 문구
+    val selectedDateLabel: String,
+    // 홈의 선택 날짜에 표시할 약 회차 카드 목록.
+    val medications: List<MedicationUiItem> = emptyList(),
+    // 로딩 여부
+    val isLoading: Boolean = false,
+    // 조회 실패 시 사용자에게 보여 줄 메시지
+    val loadError: String? = null,
+    // 선택 날짜를 보정했을 때 보여 줄 안내
+    val dateNotice: String? = null,
+    // 날짜 선택 줄의 이동 대상과 요청 ID
+    val dateScrollRequest: DateSelectorScrollRequest? = null,
+    // 지정된 복약 회차의 카드로 스크롤하라는 요청
+    val recordScrollRequest: HomeRecordScrollRequest? = null,
+    // 선택 날짜가 오늘이어서 복용 상태를 바꿀 수 있는지 여부
+    val canChangeIntakeStatus: Boolean = false,
+)
+
+/** 기록 화면에서 지정한 날짜의 특정 약 카드로 한 번 이동한다. */
+data class HomeRecordScrollRequest(/* DB 조회와 화면 날짜 선택에 쓰는 YYYY-MM-DD 키 */ val dateKey: String, /* 화면에서 복약 카드를 구분하는 ID */ val medicationId: String, /* 요청 식별자 */ val requestId: Int)
+
+data class MedicationUiItem(
+    // 현재 처리하는 항목을 구분하는 식별자
+    val id: String,
+    // 현재 복약 항목 또는 제품의 이름
+    val name: String,
+    // 화면에 표시할 예정 시각
+    val timeLabel: String,
+    // 홈 카드에서 보여 줄 복용량 또는 약 종류 개수
+    val doseLabel: String,
+    // 회차가 복용 완료 상태인지 여부
+    val isTaken: Boolean = false,
+    // DB에 저장된 복약 회차의 고유 ID
+    val recordId: Long? = null,
+    // 화면에 표시할 실제 복용 완료 시각
+    val takenTimeLabel: String? = null,
+)
+
+/** 입력 결과. 요일은 ISO 값, 시간은 시·분으로 유지해 이후 ViewModel/DB에 전달한다. */
+data class MedicationForm(
+    // 현재 복약 항목 또는 제품의 이름
+    val name: String,
+    // 양식에서 반복 복용일로 지정한 요일 집합.
+    val weekdays: Set<MedicationWeekday>,
+    // 양식에서 설정한 복용 시각 목록.
+    val times: List<MedicationTime>,
+    // 약 추가·수정에서 한 회차의 구성약으로 저장할 이름과 용량.
+    val medicines: List<MedicationFormItem>,
+    /** 등록 시 입력한 며칠 치인지의 값. 기존 호출부의 미설정 값은 null로 구분한다. */
+    val supplyDays: Int? = null,
+) {
+    // 약 추가·수정 ViewModel이 Compose 양식을 Room 저장용 도메인 값으로 검증하고 변환한다.
+    fun toRegistration(): MedicationRegistration = MedicationRegistration(
+        name = name.trim(),
+        supplyDays = requireNotNull(supplyDays) { "복용 일수를 입력해 주세요." },
+        weekdays = weekdays.map { it.isoDay }.toSet(),
+        times = times.map { it.storageValue },
+        items = medicines.map { MedicationRegistrationItem(it.name.trim(), it.doseAmount, it.doseUnit, it.catalogItemId) },
+    )
+}
+
+/** 약 이름과 1회 복용량을 함께 전달해 이후 DB 저장 시 서로 대응되도록 한다. */
+data class MedicationFormItem(
+    // 현재 복약 항목 또는 제품의 이름
+    val name: String,
+    // 한 번에 복용하는 약의 개수
+    val doseAmount: Double,
+    // 복용 개수의 저장 단위. 정·포·캡슐 중 하나
+    val doseUnit: String = "정",
+    // 연결한 약품 사전의 품목코드. 직접 입력한 약은 null
+    val catalogItemId: String? = null,
+)
