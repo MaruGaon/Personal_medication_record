@@ -196,6 +196,7 @@ fun HomeScreen(
                 onSwipeDelete = { deletingId = medication.id },
                 onTakenChanged = onTakenChanged?.takeIf { uiState.canChangeIntakeStatus }
                     ?.let { callback -> { taken: Boolean -> callback(medication, taken) } },
+                isChangingStatus = medication.recordId?.let { it in uiState.changingRecordIds } == true,
             )
         }
         // 빈 목록에서도 이 항목은 항상 존재한다.

@@ -487,6 +487,8 @@ abstract class MedicationDao {
         val record = requireNotNull(getIntake(id)).record
         require(record.cancelledAt == null)
         require(record.scheduledDate == MedicationSchedule.dateAt(now)) { "오늘 회차만 복용 상태를 바꿀 수 있습니다." }
+        // 이전 화면 상태에서 같은 버튼 요청이 반복되어도 처음 완료 시각을 보존한다.
+        if ((record.takenAt != null) == taken) return
         check(setTakenAt(id, if (taken) now else null) == 1) { "복용 횟수를 확인해 주세요." }
         getGroupWithSchedule(record.groupId)?.let { reconcileGroupSchedule(it, now) }
     }

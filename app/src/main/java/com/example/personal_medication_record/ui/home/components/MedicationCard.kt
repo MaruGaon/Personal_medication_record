@@ -4,7 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,9 +50,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.personal_medication_record.R
 import com.example.personal_medication_record.ui.home.MedicationUiItem
-import com.example.personal_medication_record.ui.localizedContentDescription
 
-// 홈에 약 회차 한 개를 표시한다. 복용 전환 버튼, 길게 눌러 편집, 오른쪽 밀기 삭제 확인 이벤트를 연결한다.
+// 홈에 약 회차 한 개를 표시한다. 탭으로 복용 상태 변경, 길게 눌러 편집, 오른쪽 밀기로 삭제 확인을 연결한다.
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 internal fun MedicationCard(
@@ -62,6 +60,7 @@ internal fun MedicationCard(
     onSwipeDelete: () -> Unit,
     modifier: Modifier = Modifier,
     onTakenChanged: ((Boolean) -> Unit)? = null,
+    isChangingStatus: Boolean = false,
 ) {
     // 상태 색상
     val statusColor = if (medication.isTaken) Color(0xFF00A24F) else Color(0xFFEE3E43)
@@ -95,9 +94,14 @@ internal fun MedicationCard(
         Surface(
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
                 .combinedClickable(
+                    enabled = !isChangingStatus,
                     role = Role.Button,
+                    onClickLabel = if (onTakenChanged != null) {
+                        stringResource(if (medication.isTaken) R.string.mark_missed else R.string.mark_taken)
+                    } else null,
                     onLongClickLabel = stringResource(R.string.edit_medication),
-                    onClick = {}, onLongClick = onLongClick,
+                    onClick = { onTakenChanged?.invoke(!medication.isTaken) },
+                    onLongClick = onLongClick,
                 ),
             color = if (medication.isTaken) Color(0xFFF1FBF5) else Color.White,
             shape = RoundedCornerShape(24.dp),
@@ -130,11 +134,7 @@ internal fun MedicationCard(
                         }
                     }, lineHeight = 18.sp)
                 }
-                Surface(color = statusBackground, shape = RoundedCornerShape(14.dp),
-                    modifier = if (onTakenChanged != null) Modifier.clip(RoundedCornerShape(14.dp))
-                        .clickable(role = Role.Button) { onTakenChanged(!medication.isTaken) }
-                        .localizedContentDescription(if (medication.isTaken) stringResource(R.string.mark_missed) else stringResource(R.string.mark_taken))
-                    else Modifier) {
+                Surface(color = statusBackground, shape = RoundedCornerShape(14.dp)) {
                     Row(Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -152,8 +152,16 @@ internal fun MedicationCard(
                                 drawLine(statusColor, center, Offset(size.width * .7f, size.height * .64f), strokeWidth, StrokeCap.Round)
                             }
                         }
-                        Text(if (medication.isTaken) stringResource(R.string.taken) else stringResource(R.string.missed), color = statusColor,
-                            fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Text(
+                            text = stringResource(when {
+                                isChangingStatus -> R.string.save_loading
+                                medication.isTaken -> R.string.taken
+                                else -> R.string.missed
+                            }),
+                            color = statusColor,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                        )
                     }
                 }
             }

@@ -70,7 +70,7 @@ class HomeViewModel @Inject constructor(
     // 날짜 이동 요청을 구분하는 증가 번호
     private var dateRequestId = 0
     // 복용 상태 저장이 진행 중인 회차 ID 집합
-    private val changingRecords = mutableSetOf<Long>()
+    private val changingRecords = MutableStateFlow<Set<Long>>(emptySet())
     // 삭제를 처리 중인 회차 ID 집합
     private val deletingRecords = mutableSetOf<Long>()
     // 복용 상태 변경과 삭제의 DB 호출 순서를 유지하는 락
@@ -144,6 +144,8 @@ class HomeViewModel @Inject constructor(
             recordScrollRequest = selection?.takeIf { it.date == date }?.recordScrollRequest,
             canChangeIntakeStatus = date == today,
         )
+    }.combine(changingRecords) { ui, changing ->
+        ui.copy(changingRecordIds = changing)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000),
         HomeUiState(dates.value.map { it.item }, selectedDate.value,
             dates.value.first { it.item.dateKey == selectedDate.value }.label, isLoading = true))
@@ -286,7 +288,8 @@ class HomeViewModel @Inject constructor(
         // IO 작업이 대기하더라도 완료 시각은 실제 버튼을 누른 순간으로 저장한다.
         val changedAt = System.currentTimeMillis()
         if (selectedDate.value != MedicationSchedule.dateAt(changedAt)) return
-        if (recordId in deletingRecords || !changingRecords.add(recordId)) return
+        if (recordId in deletingRecords || recordId in changingRecords.value) return
+        changingRecords.value = changingRecords.value + recordId
         viewModelScope.launch {
             try {
                 recordActions.withLock { repository.setTaken(recordId, taken, changedAt) }
@@ -298,7 +301,7 @@ class HomeViewModel @Inject constructor(
                     context.getString(R.string.home_change_status_unavailable)
                 } else context.getString(R.string.home_change_status_error)
             } finally {
-                changingRecords.remove(recordId)
+                changingRecords.value = changingRecords.value - recordId
             }
         }
     }

@@ -50,8 +50,9 @@ class MedicationReminderReceiver : BroadcastReceiver() {
                     reminders.refresh(restoreNotifications = restore)
                 }
             } catch (error: Exception) {
-                Log.w("MedicationReminder", "Receiver work deferred to WorkManager", error)
-                MedicationScheduleWorker.enqueueRecovery(app, recordId, tappedAt, restore)
+                Log.w("MedicationReminder", "Reminder handling failed; requesting schedule recovery", error)
+                // 저장이 이미 끝났을 수 있으므로 복용 버튼 요청을 백그라운드에서 재실행하지 않는다.
+                MedicationScheduleWorker.enqueueRecovery(app, restoreNotifications = restore)
             } finally {
                 pending.finish()
             }

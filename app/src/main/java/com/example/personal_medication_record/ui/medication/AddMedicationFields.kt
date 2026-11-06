@@ -1,5 +1,6 @@
 package com.example.personal_medication_record.ui.medication
 
+import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -43,6 +44,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -105,16 +107,28 @@ internal fun MedicationSupplyDaysField(
     exceedsIntakeLimit: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val maxDays = MedicationRegistration.MAX_SUPPLY_DAYS
     // 일수나 예정 회차 수가 허용 범위를 벗어났을 때 표시할 안내
     val error = when {
-        value.isNotEmpty() && (value.toIntOrNull() ?: 0) !in 1..MedicationRegistration.MAX_SUPPLY_DAYS ->
-            stringResource(R.string.supply_days_invalid, MedicationRegistration.MAX_SUPPLY_DAYS)
+        value.isNotEmpty() && (value.toIntOrNull() ?: 0) !in 1..maxDays ->
+            stringResource(R.string.supply_days_invalid, maxDays)
         exceedsIntakeLimit -> stringResource(R.string.supply_intake_limit, MedicationRegistration.MAX_INTAKE_COUNT)
         else -> null
     }
     OutlinedTextField(
         value = value,
-        onValueChange = onValueChange,
+        onValueChange = { input ->
+            // 붙여 넣은 숫자가 정수 범위를 넘는 경우도 일수 상한으로 보정한다.
+            val exceedsMax = input.isNotEmpty() && input.all { it in '0'..'9' } &&
+                (input.toIntOrNull() ?: Int.MAX_VALUE) > maxDays
+            if (exceedsMax) {
+                onValueChange(maxDays.toString())
+                Toast.makeText(context, context.getString(R.string.supply_days_max, maxDays), Toast.LENGTH_SHORT).show()
+            } else {
+                onValueChange(input)
+            }
+        },
         singleLine = true,
         label = { Text(stringResource(R.string.supply_days)) },
         placeholder = { Text(stringResource(R.string.supply_days_hint), fontSize = 15.sp, color = Color(0xFF737B91)) },

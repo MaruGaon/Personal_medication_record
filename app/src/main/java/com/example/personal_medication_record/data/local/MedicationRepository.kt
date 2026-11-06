@@ -38,8 +38,8 @@ class MedicationRepository @Inject constructor(
     private val reminders: MedicationReminderScheduler,
 ) {
     // AddMedicationViewModel의 저장 요청을 DAO의 등록 트랜잭션에 전달한다. 성공 후 묶음 ID를 반환하고 알림을 다시 계산한다.
-    suspend fun register(registration: MedicationRegistration): Long = withContext(Dispatchers.IO) {
-        dao.registerMedication(registration, System.currentTimeMillis()).also { reminders.requestRefresh() }
+    suspend fun register(registration: MedicationRegistration): Long = writeSchedule {
+        dao.registerMedication(registration, System.currentTimeMillis())
     }
 
     // EditMedicationViewModel이 선택한 카드의 회차 ID로 편집 양식을 채울 때 호출한다. 취소된 회차와 삭제된 묶음은 오류로 처리한다.
@@ -59,9 +59,8 @@ class MedicationRepository @Inject constructor(
     }
 
     // EditMedicationViewModel의 저장 요청을 DAO에 전달한다. 트랜잭션이 성공하면 변경된 일정으로 알림을 갱신한다.
-    suspend fun updateMedication(recordId: Long, registration: MedicationRegistration) = withContext(Dispatchers.IO) {
+    suspend fun updateMedication(recordId: Long, registration: MedicationRegistration) = writeSchedule {
         dao.updateMedicationFromRecord(recordId, registration, System.currentTimeMillis())
-        reminders.requestRefresh()
     }
 
     // 정기 WorkManager 및 복구 작업에서 호출한다. 스케줄러가 미복용 보충과 시스템 알림 재예약을 같은 갱신 흐름에서 처리한다.
@@ -69,20 +68,34 @@ class MedicationRepository @Inject constructor(
         reminders.refresh(restoreNotifications = restoreNotifications, reconcile = true)
 
     // HomeViewModel이 오늘 카드의 복용 버튼을 누른 시각과 상태를 저장할 때 호출한다. DB 반영 후 알림을 갱신한다.
-    suspend fun setTaken(recordId: Long, taken: Boolean, changedAt: Long = System.currentTimeMillis()) = withContext(Dispatchers.IO) {
+    suspend fun setTaken(recordId: Long, taken: Boolean, changedAt: Long = System.currentTimeMillis()) = writeSchedule {
         dao.setTakenAndReconcile(recordId, taken, changedAt)
-        reminders.requestRefresh()
     }
 
     // HomeViewModel의 삭제 확인 이후 호출한다. 회차를 기준으로 묶음을 보관 처리하고 취소된 일정의 알림을 제거한다.
-    suspend fun archiveMedication(recordId: Long, deletedAt: Long) = withContext(Dispatchers.IO) {
+    suspend fun archiveMedication(recordId: Long, deletedAt: Long) = writeSchedule {
         dao.archiveMedicationFromRecord(recordId, deletedAt)
-        reminders.requestRefresh()
     }
 
-    // 알림 수신기와 WorkManager 복구 작업이 호출한다. 원래 버튼을 누른 시각을 DAO에 전달해 실제 복용 시각으로 사용한다.
+    // 알림 수신기가 버튼을 누른 시각을 실제 복용 시각으로 저장하고 수신 처리에서 직접 예약을 갱신한다.
     internal suspend fun completeFromReminder(recordId: Long, tappedAt: Long) = withContext(Dispatchers.IO) {
-        dao.completeFromReminder(recordId, tappedAt)
+        reminders.withScheduleLock { dao.completeFromReminder(recordId, tappedAt) }
+    }
+
+    // 앱 초기화 및 홈 범위 조회 전에 날짜가 지난 회차를 보충한다.
+    internal suspend fun prepareSchedules() = writeSchedule {
+        dao.reconcileSchedules(System.currentTimeMillis())
+    }
+
+    // DB를 변경하는 동안 알림 표시와 아이콘 전환을 기다리게 하고, 변경 결과를 다시 읽도록 요청한다.
+    private suspend fun <T> writeSchedule(change: suspend () -> T): T = withContext(Dispatchers.IO) {
+        reminders.withScheduleLock {
+            try {
+                change()
+            } finally {
+                reminders.requestRefresh()
+            }
+        }
     }
 
     // HomeViewModel이 날짜 줄의 시작·끝 범위를 관찰할 때 사용한다. 같은 경계가 반복 전달되는 경우를 걸러낸다.
@@ -118,8 +131,7 @@ class MedicationRepository @Inject constructor(
             require(format.parse(date, position) != null && position.index == date.length) { "유효하지 않은 조회 날짜입니다." }
         }
         require(fromDate < toDateExclusive)
-        dao.reconcileSchedules(System.currentTimeMillis())
-        reminders.requestRefresh()
+        prepareSchedules()
         emitAll(dao.observeIntakesInRange(fromDate, toDateExclusive).map(::toOccurrences))
     }.flowOn(Dispatchers.IO)
 

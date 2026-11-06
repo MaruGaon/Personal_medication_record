@@ -26,16 +26,11 @@ internal interface MedicationScheduleDependencies {
 }
 
 class MedicationScheduleWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
-    // WorkManager가 일일 보충 또는 수신 실패 복구 시 실행한다. 복용 버튼 요청이 있으면 먼저 반영하고 일정과 알림을 다시 계산한다.
+    // WorkManager가 일일 보충 또는 수신 실패 복구 시 현재 DB를 기준으로 일정과 알림을 다시 계산한다.
     override suspend fun doWork(): Result = try {
         // WorkManager 실행 중 복약 상태와 일정 갱신을 호출할 앱 전역 저장소.
         val repository = EntryPointAccessors.fromApplication(applicationContext, MedicationScheduleDependencies::class.java)
             .medicationRepository()
-        // DB에 저장된 복약 회차의 고유 ID
-        val recordId = inputData.getLong(RecordId, 0)
-        if (recordId > 0) {
-            repository.completeFromReminder(recordId, inputData.getLong(TappedAt, 0))
-        }
         repository.reconcileSchedules(inputData.getBoolean(RestoreNotifications, false))
         Result.success()
     } catch (cancelled: CancellationException) {
@@ -46,31 +41,27 @@ class MedicationScheduleWorker(context: Context, parameters: WorkerParameters) :
     }
 
     companion object {
-        // 복구 작업에 전달할 복약 회차 ID의 입력 키
-        private const val RecordId = "record_id"
-        // 복용 완료 버튼을 누른 시각의 입력 키
-        private const val TappedAt = "tapped_at"
         // 재부팅 복구에서 알림을 다시 표시할지 전달하는 입력 키
         private const val RestoreNotifications = "restore_notifications"
 
-        // 알림 갱신이나 수신기 처리가 실패했을 때 호출한다. 회차별 또는 갱신 종류별 고유 작업으로 중복 예약을 줄인다.
+        // 수신기나 스케줄러에서 갱신에 실패하면 고유 작업으로 현재 예약을 복구한다.
         internal fun enqueueRecovery(
             context: Context,
-            recordId: Long? = null,
-            tappedAt: Long = 0,
             restoreNotifications: Boolean = false,
         ) {
             // WorkManager에 등록할 복구 또는 정기 일정 작업 사양.
             val request = OneTimeWorkRequestBuilder<MedicationScheduleWorker>().setInputData(workDataOf(
-                RecordId to (recordId ?: 0L),
-                TappedAt to tappedAt,
                 RestoreNotifications to restoreNotifications,
             )).build()
             // 복구 작업 중복을 막기 위한 고유 작업 키
-            val key = recordId?.toString() ?: if (restoreNotifications) "boot" else "refresh"
-            WorkManager.getInstance(context).enqueueUniqueWork(
-                "medication-reminder-recovery:$key", ExistingWorkPolicy.KEEP, request,
-            )
+            val key = if (restoreNotifications) "boot" else "refresh"
+            try {
+                WorkManager.getInstance(context).enqueueUniqueWork(
+                    "medication-reminder-recovery:$key", ExistingWorkPolicy.KEEP, request,
+                )
+            } catch (error: RuntimeException) {
+                Log.e("MedicationSchedule", "Could not enqueue reminder recovery", error)
+            }
         }
 
         // 앱 초기화에서 호출한다. 다음 현지 자정을 첫 실행 기준으로 잡고 하루 간격의 보충 작업을 등록한다.

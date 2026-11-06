@@ -1,6 +1,8 @@
 package com.example.personal_medication_record
 
 import android.Manifest
+import android.app.Activity
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -133,5 +135,17 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.fromParts("package", packageName, null)))
         }
+    }
+}
+
+/** 홈 화면 아이콘의 별칭이 꺼져도 복약 화면이 함께 종료되지 않도록 실행 경로를 분리한다. */
+class MedicationLauncherActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // 아이콘 별칭과 다른 태스크에서 고정된 MainActivity를 열거나 기존 화면으로 돌아간다.
+        val mainIntent = Intent.makeMainActivity(ComponentName(this, MainActivity::class.java))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        startActivity(mainIntent)
+        finish()
     }
 }

@@ -6,6 +6,7 @@ import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -33,6 +34,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -67,8 +69,25 @@ class MedicationReminderScheduler @Inject constructor(
     private val preferences = context.getSharedPreferences("medication_reminders", Context.MODE_PRIVATE)
     // 화면이 닫혀도 DB 저장 직후 예약을 갱신할 수 있는 앱 단위 작업 범위
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    // 복약 알림 조회·표시·재예약이 동시에 실행되지 않도록 하는 락
+    // 복약 DB 변경과 알림·아이콘 갱신을 순서대로 적용하는 앱 단위 잠금
     private val refreshLock = Mutex()
+    // 갱신 중에 들어온 일반 요청은 하나로 합쳐 최신 DB를 다시 읽는다.
+    private val refreshRequests = Channel<Unit>(Channel.CONFLATED)
+
+    init {
+        scope.launch {
+            for (request in refreshRequests) {
+                try {
+                    refresh()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Log.e("MedicationReminder", "Could not refresh reminder alarms", error)
+                    MedicationScheduleWorker.enqueueRecovery(context)
+                }
+            }
+        }
+    }
 
     // MainActivity와 알림 갱신에서 알림 권한·앱 설정·채널 차단 상태를 확인한다.
     fun canPostNotifications(): Boolean =
@@ -84,17 +103,12 @@ class MedicationReminderScheduler @Inject constructor(
 
     // 복약 등록·수정·삭제·상태 전환 또는 화면 복귀에서 갱신 작업을 요청한다.
     fun requestRefresh() {
-        scope.launch {
-            try {
-                refresh()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                Log.e("MedicationReminder", "Could not refresh reminder alarms", error)
-                MedicationScheduleWorker.enqueueRecovery(context)
-            }
-        }
+        refreshRequests.trySend(Unit)
     }
+
+    // 알림용 목록을 읽은 뒤 표시하기까지 다른 곳에서 해당 목록을 변경하지 않도록 한다.
+    internal suspend fun <T> withScheduleLock(change: suspend () -> T): T =
+        refreshLock.withLock { change() }
 
     // Room에서 기준일의 미복용 회차를 읽어 알림을 표시하거나 취소한다. 자정 보충과 다음 알림 시각을 계산하며 동시에 한 갱신만 실행한다.
     suspend fun refresh(restoreNotifications: Boolean = false, reconcile: Boolean = false) = withContext(Dispatchers.IO) {
@@ -110,6 +124,7 @@ class MedicationReminderScheduler @Inject constructor(
                 editor.putString(ReconciledDate, today)
             }
 
+            val pendingRecords = dao.getPendingReminders(today)
             // 당일 알림의 종료 시각이자 다음 날짜 일정 갱신 예약 시각(ms)
             val midnight = MedicationSchedule.nextMidnightAfter(now)
             // 날짜와 시각을 문자열로 변환하거나 해석하는 포맷터
@@ -117,11 +132,18 @@ class MedicationReminderScheduler @Inject constructor(
             // 권한과 채널 설정을 확인한 알림 표시 가능 여부
             val mayNotify = canPostNotifications()
             // 오늘 미복용 회차와 각 예정 시각 목록
-            val pending = if (mayNotify) dao.getPendingReminders(today).mapNotNull { record ->
+            val pending = pendingRecords.mapNotNull { record ->
                 format.parse("${record.scheduledDate} ${record.scheduledTime}")?.time?.let { record to it }
-            } else emptyList()
+            }
+            val due = pending.filter { (_, time) -> time <= now }
+            // 오늘 복용 시각이 된 미완료 회차가 있으면 주홍색 아이콘으로 전환한다.
+            try {
+                updateLauncherIcon(due.isNotEmpty())
+            } catch (error: RuntimeException) {
+                Log.w("MedicationReminder", "Could not switch launcher icon", error)
+            }
             // 현재 시각까지 복용 시간이 지났고 완료되지 않은 알림 태그 집합
-            val dueTags = pending.filter { (_, time) -> time <= now }.map { (record, _) -> notificationTag(record.id) }.toSet()
+            val dueTags = if (mayNotify) due.map { (record, _) -> notificationTag(record.id) }.toSet() else emptySet()
 
             // DB가 삭제·완료·날짜 변경을 반영하면 이전 알림과 반복 상태도 함께 정리한다.
             for ((tag, value) in preferences.all) {
@@ -141,18 +163,20 @@ class MedicationReminderScheduler @Inject constructor(
             }
 
             // 오늘 이후 DB에 저장된 첫 미복용 회차
-            val nextDay = if (mayNotify) dao.getNextDayReminder(today) else null
-            // 다음 날짜의 첫 복약 알림을 울릴 시각(ms)
+            val nextDay = dao.getNextDayReminder(today)
+            // 다음 날짜의 첫 복약 시각에 알림과 아이콘을 갱신한다.
             val nextDayWake = nextDay?.let { format.parse("${it.scheduledDate} ${it.scheduledTime}")?.time }
-            // 현재 날짜의 가장 가까운 복약 알림 실행 시각(ms)
+            // 오늘 복약 시각과 재알림 시각 중 다음 갱신 시각(ms)
             var nextWake: Long? = null
             if (dueTags.isNotEmpty()) ensureChannel()
             // 오늘의 미복용 회차와 각각의 예정 시각을 확인한다.
             for ((record, time) in pending) {
                 // 이 회차의 다음 알림 예약 시각(ms)
                 val nextForRecord = if (time > now) {
+                    // 알림을 꺼도 복용 시각이 되면 아이콘을 갱신해야 한다.
                     time
                 } else {
+                    if (!mayNotify) continue
                     // 같은 회차의 알림을 교체하고 표시 시각을 조회하는 공통 태그
                     val tag = notificationTag(record.id)
                     // 이 회차의 알림을 마지막으로 표시한 시각(ms)
@@ -177,11 +201,44 @@ class MedicationReminderScheduler @Inject constructor(
                 }
             }
 
-            // 당일 재알림과 다음 날짜의 첫 알림을 독립적으로 예약한다.
+            // 당일 갱신과 다음 날짜의 첫 복약 갱신을 독립적으로 예약한다.
             scheduleWake(ActionRefresh, nextWake, exact = true)
             scheduleWake(ActionNextDay, nextDayWake, exact = true)
-            scheduleWake(ActionMidnight, midnight.takeIf { pending.isNotEmpty() || nextDay != null }, exact = false)
+            scheduleWake(ActionMidnight, midnight.takeIf { pendingRecords.isNotEmpty() || nextDay != null }, exact = false)
             editor.apply()
+        }
+    }
+
+    // 실행 화면과 분리된 런처 별칭 중 오늘의 상태에 해당하는 하나만 활성화한다.
+    private fun updateLauncherIcon(hasPending: Boolean) {
+        val manager = context.packageManager
+        // 설치 후 저장된 활성 상태를 유지하기 위해 기존 별칭 이름을 사용한다.
+        val aliasPrefix = MainActivity::class.java.name
+        val regular = ComponentName(context, "${aliasPrefix}Launcher")
+        val pending = ComponentName(context, "${aliasPrefix}PendingLauncher")
+        val selected = if (hasPending) pending else regular
+        val other = if (hasPending) regular else pending
+
+        fun isEnabled(component: ComponentName): Boolean = when (manager.getComponentEnabledSetting(component)) {
+            PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> component == regular
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
+            else -> false
+        }
+
+        val enableSelected = !isEnabled(selected)
+        val disableOther = isEnabled(other)
+        if (!enableSelected && !disableOther) return
+
+        val flags = PackageManager.DONT_KILL_APP
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            manager.setComponentEnabledSettings(listOf(
+                PackageManager.ComponentEnabledSetting(selected, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, flags),
+                PackageManager.ComponentEnabledSetting(other, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, flags),
+            ))
+        } else {
+            // 순차 변경이 필요한 버전에서는 먼저 새 별칭을 열어 실행 진입점을 유지한다.
+            if (enableSelected) manager.setComponentEnabledSetting(selected, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, flags)
+            if (disableOther) manager.setComponentEnabledSetting(other, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, flags)
         }
     }
 

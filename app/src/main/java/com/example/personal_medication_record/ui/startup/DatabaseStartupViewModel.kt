@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.personal_medication_record.data.local.MedicationDatabase
+import com.example.personal_medication_record.data.local.MedicationRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -17,7 +18,10 @@ import kotlinx.coroutines.withContext
 enum class DatabaseStartupState { LOADING, READY, FAILED }
 
 @HiltViewModel
-class DatabaseStartupViewModel @Inject constructor(private /* 데이터베이스 */ val database: MedicationDatabase) : ViewModel() {
+class DatabaseStartupViewModel @Inject constructor(
+    private val database: MedicationDatabase,
+    private val repository: MedicationRepository,
+) : ViewModel() {
     // Room 파일 열기, 스키마 검증 및 일정 보충의 준비 상태를 기록한다.
     private val mutableState = MutableStateFlow(DatabaseStartupState.LOADING)
     // MainActivity가 앱 본화면과 DB 준비·재시도 화면을 나누는 기준이다.
@@ -36,7 +40,7 @@ class DatabaseStartupViewModel @Inject constructor(private /* 데이터베이스
                 // build()만으로는 파일이 열리지 않으므로, 첫 화면 전에 실제 생성/마이그레이션/검증을 수행한다.
                 withContext(Dispatchers.IO) {
                     database.openHelper.writableDatabase
-                    database.medicationDao().reconcileSchedules(System.currentTimeMillis())
+                    repository.prepareSchedules()
                 }
                 mutableState.value = DatabaseStartupState.READY
             } catch (cancelled: CancellationException) {
