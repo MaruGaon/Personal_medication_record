@@ -119,11 +119,9 @@ class MedicationReminderScheduler @Inject constructor(
             val now = System.currentTimeMillis()
             // 이전 날짜의 미복용과 오늘 알림 대상을 구분하는 기기 현지 날짜
             val today = MedicationSchedule.dateAt(now)
-            // 이번 갱신에서 바뀐 복용 알림 시각과 날짜를 한 번에 반영하는 편집기
-            val editor = preferences.edit()
-            if (reconcile || preferences.getString(ReconciledDate, null) != today) {
+            val needsReconcile = reconcile || preferences.getString(ReconciledDate, null) != today
+            if (needsReconcile) {
                 dao.reconcileSchedules(now)
-                editor.putString(ReconciledDate, today)
             }
 
             val pendingRecords = dao.getPendingReminders(today)
@@ -148,12 +146,11 @@ class MedicationReminderScheduler @Inject constructor(
             val dueTags = if (mayNotify) due.map { (record, _) -> notificationTag(record.id) }.toSet() else emptySet()
 
             // DB가 삭제·완료·날짜 변경을 반영하면 이전 알림과 반복 상태도 함께 정리한다.
-            for ((tag, value) in preferences.all) {
-                if (value is Long && tag.startsWith(TagPrefix) && tag !in dueTags) {
-                    notifications.cancel(tag, NotificationId)
-                    editor.remove(tag)
-                    editor.remove(RepeatCountPrefix + tag)
-                }
+            val obsoleteTags = preferences.all.filter { (tag, value) ->
+                value is Long && tag.startsWith(TagPrefix) && tag !in dueTags
+            }.keys
+            for (tag in obsoleteTags) {
+                notifications.cancel(tag, NotificationId)
             }
             // 이미 표시된 알림 중 DB에서 더 이상 유효하지 않은 복약 알림을 찾는다.
             for (active in notifications.activeNotifications) {
@@ -210,7 +207,13 @@ class MedicationReminderScheduler @Inject constructor(
             scheduleWake(ActionRefresh, nextWake, exact = true)
             scheduleWake(ActionNextDay, nextDayWake, exact = true)
             scheduleWake(ActionMidnight, midnight.takeIf { pendingRecords.isNotEmpty() || nextDay != null }, exact = false)
-            editor.apply()
+            preferences.edit {
+                if (needsReconcile) putString(ReconciledDate, today)
+                for (tag in obsoleteTags) {
+                    remove(tag)
+                    remove(RepeatCountPrefix + tag)
+                }
+            }
         }
     }
 
