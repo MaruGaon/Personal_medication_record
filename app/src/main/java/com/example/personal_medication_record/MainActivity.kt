@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.personal_medication_record.data.reminder.MedicationReminderScheduler
 import com.example.personal_medication_record.ui.MedicationRoot
@@ -116,7 +117,7 @@ class MainActivity : ComponentActivity() {
             if (!preferences.getBoolean(requested, false) ||
                 shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
             ) {
-                preferences.edit().putBoolean(requested, true).apply()
+                preferences.edit { putBoolean(requested, true) }
                 notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                 return
             }

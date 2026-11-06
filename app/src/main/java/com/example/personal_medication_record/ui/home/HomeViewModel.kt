@@ -42,6 +42,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -51,7 +52,7 @@ class HomeViewModel @Inject constructor(
     // 저장된 상태
     private val savedState: SavedStateHandle,
     // 안드로이드 리소스와 시스템 서비스에 접근하는 컨텍스트
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
 ) : ViewModel() {
     // 오늘 날짜
     private val todayDate = MutableStateFlow(dateKey(Calendar.getInstance()))
@@ -275,7 +276,7 @@ class HomeViewModel @Inject constructor(
                 val now = System.currentTimeMillis()
                 // 홈의 오늘 날짜를 다시 계산할 다음 자정의 시각(ms)
                 val midnight = MedicationSchedule.nextMidnightAfter(now)
-                delay((midnight - now).coerceAtLeast(1_000))
+                delay((midnight - now).coerceAtLeast(1_000).milliseconds)
                 retry()
             }
         }

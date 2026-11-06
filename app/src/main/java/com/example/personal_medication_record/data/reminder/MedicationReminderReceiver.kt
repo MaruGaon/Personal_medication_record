@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import kotlin.time.Duration.Companion.seconds
 
 @AndroidEntryPoint
 class MedicationReminderReceiver : BroadcastReceiver() {
@@ -45,7 +46,7 @@ class MedicationReminderReceiver : BroadcastReceiver() {
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                withTimeout(8_000) {
+                withTimeout(8.seconds) {
                     if (recordId != null) repository.completeFromReminder(recordId, tappedAt)
                     reminders.refresh(restoreNotifications = restore)
                 }

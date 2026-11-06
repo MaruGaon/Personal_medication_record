@@ -19,6 +19,7 @@ import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import com.example.personal_medication_record.MainActivity
 import com.example.personal_medication_record.R
 import com.example.personal_medication_record.data.local.MedicationScheduleWorker
@@ -35,6 +36,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.consumeEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -57,7 +59,7 @@ private const val ReconciledDate = "last_reconciled_date"
 @Singleton
 class MedicationReminderScheduler @Inject constructor(
     // 안드로이드 리소스와 시스템 서비스에 접근하는 컨텍스트
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
     // 예약할 회차를 조회하고 지난 미복용 회차를 보충하는 Room DAO
     private val dao: MedicationDao,
 ) {
@@ -76,7 +78,7 @@ class MedicationReminderScheduler @Inject constructor(
 
     init {
         scope.launch {
-            for (request in refreshRequests) {
+            refreshRequests.consumeEach {
                 try {
                     refresh()
                 } catch (cancelled: CancellationException) {
@@ -190,7 +192,10 @@ class MedicationReminderScheduler @Inject constructor(
                         // 실제 알림을 새로 표시할 때만 회차를 올린다.
                         val count = previousCount + 1
                         showNotification(record, midnight - now, count)
-                        preferences.edit().putLong(tag, now).putInt(countKey, count).apply()
+                        preferences.edit {
+                            putLong(tag, now)
+                            putInt(countKey, count)
+                        }
                         now + RepeatInterval
                     } else {
                         repeatAt
