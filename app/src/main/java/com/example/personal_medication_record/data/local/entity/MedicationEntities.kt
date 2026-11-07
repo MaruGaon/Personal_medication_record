@@ -5,6 +5,7 @@ import androidx.room.ColumnInfo
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.example.personal_medication_record.domain.medication.MedicationRegistration
 
 /**
  * 약 추가·수정에서 관리하는 현재 복약 설정의 부모 테이블이다.
@@ -16,7 +17,7 @@ data class MedicationGroupEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     // 홈 카드에 표시할 대표 이름. 새 회차를 만들 때 groupNameSnapshot으로 복사한다.
     val name: String,
-    /** 복용 일수 × 하루 복용 시간 수. 완료 회차를 차감해 미복용 보충 여부를 계산한다. 구버전 미설정 값은 null이다. */
+    /** 복용 일수 × 하루 복용 시간 수. 반복 복용과 구버전 미설정 값에는 총 목표가 없다. */
     val totalIntakeCount: Int?,
     // 최초 등록 시각(ms). 첫 예정 생성에서 이 시각보다 앞선 슬롯을 건너뛴다.
     val createdAt: Long,
@@ -24,14 +25,15 @@ data class MedicationGroupEntity(
     val updatedAt: Long,
     // 삭제를 확인한 시각(ms). 값이 있으면 새 예정과 알림 대상에서 제외하되 기존 이력은 유지한다.
     val deletedAt: Long? = null,
-    /** 등록·수정 폼에서 입력한 복용 일수. 총 회차 계산과 수정 화면 복원에 사용한다. 구버전의 미설정 값은 null이다. */
+    /** 복용 일수. 0은 반복 복용이며 구버전의 미설정 값은 null이다. */
     val supplyDays: Int? = null,
-    /** 최초 예정 생성을 마친 시각. 보충 또는 수정으로 줄인 회차를 다음 동기화 때 중복 생성하지 않게 한다. */
+    /** 기간 지정 약의 최초 생성 시각. 반복 복용에서는 다음 기간 시작일을 UTC 자정으로 저장한다. */
     val scheduleInitializedAt: Long? = null,
 ) {
     init {
         require(totalIntakeCount == null || totalIntakeCount > 0)
-        require(supplyDays == null || supplyDays > 0)
+        require(supplyDays == null || supplyDays >= MedicationRegistration.ONGOING_SUPPLY_DAYS)
+        require(supplyDays != MedicationRegistration.ONGOING_SUPPLY_DAYS || totalIntakeCount == null)
     }
 }
 

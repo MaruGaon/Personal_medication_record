@@ -206,7 +206,9 @@ class MedicationReminderScheduler @Inject constructor(
             // 당일 갱신과 다음 날짜의 첫 복약 갱신을 독립적으로 예약한다.
             scheduleWake(ActionRefresh, nextWake, exact = true)
             scheduleWake(ActionNextDay, nextDayWake, exact = true)
-            scheduleWake(ActionMidnight, midnight.takeIf { pendingRecords.isNotEmpty() || nextDay != null }, exact = false)
+            // 반복 기간의 마지막 복용일이 지나도 다음 기간을 만들 때까지 자정 갱신을 유지한다.
+            val needsMidnight = pendingRecords.isNotEmpty() || nextDay != null || dao.hasActiveOngoingSchedules()
+            scheduleWake(ActionMidnight, midnight.takeIf { needsMidnight }, exact = false)
             preferences.edit {
                 if (needsReconcile) putString(ReconciledDate, today)
                 for (tag in obsoleteTags) {

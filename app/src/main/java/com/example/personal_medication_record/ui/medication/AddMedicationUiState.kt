@@ -81,11 +81,13 @@ data class AddMedicationUiState(
     // 처방받은 약이 며칠 치인지 나타내는 일수
     val supplyDays: String = "",
 ) {
-    // 입력한 처방 일수를 정수로 해석한 값
-    val supplyDaysValue: Int? get() = supplyDays.toIntOrNull()?.takeIf { it in 1..MedicationRegistration.MAX_SUPPLY_DAYS }
+    // 빈 입력은 반복 복용 표시로 바꾸고, 범위를 벗어난 숫자는 유효하지 않은 값으로 남긴다.
+    val supplyDaysValue: Int? get() = if (supplyDays.isBlank()) MedicationRegistration.ONGOING_SUPPLY_DAYS
+        else supplyDays.toIntOrNull()?.takeIf { it in 1..MedicationRegistration.MAX_SUPPLY_DAYS }
     // 저장할 예정 회차 수가 허용 범위를 초과했는지 여부
-    val exceedsIntakeLimit: Boolean get() =
-        (supplyDaysValue ?: 0) * times.size > MedicationRegistration.MAX_INTAKE_COUNT
+    val exceedsIntakeLimit: Boolean get() = supplyDaysValue?.let { days ->
+        MedicationRegistration.plannedIntakeUpperBound(days, weekdays.size, times.size) > MedicationRegistration.MAX_INTAKE_COUNT
+    } ?: false
     // 동일한 시·분에 중복 입력된 복약 시간이 있는지 여부
     val hasDuplicateTimes: Boolean get() = times.map { it.time }.distinct().size != times.size
     // 폼 필수값을 확인해 저장하거나 검색할 수 있는지 여부

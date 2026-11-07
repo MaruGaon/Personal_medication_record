@@ -15,7 +15,7 @@
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
-        android:icon="@mipmap/ic_launcher_pending"
+        android:icon="@drawable/ic_launcher_pending"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.Personal_medication_record">
@@ -31,7 +31,7 @@
         <activity-alias
             android:name=".MainActivityLauncher"
             android:targetActivity=".MedicationLauncherActivity"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@drawable/ic_launcher"
             android:enabled="true"
             android:exported="true">
             <intent-filter>
@@ -42,7 +42,7 @@
         <activity-alias
             android:name=".MainActivityPendingLauncher"
             android:targetActivity=".MedicationLauncherActivity"
-            android:icon="@mipmap/ic_launcher_pending"
+            android:icon="@drawable/ic_launcher_pending"
             android:enabled="false"
             android:exported="true">
             <intent-filter>

@@ -82,6 +82,8 @@ data class MedicationCameraUiState(
     val inFlightFrames: Int = 0,
     // OCR에서 읽을 수 있는 글자를 찾지 못했는지 여부
     val isTextUnrecognized: Boolean = false,
+    // 인식기 준비에 실패해 카메라 프레임 수신을 멈춘 상태
+    val ocrPreparationFailed: Boolean = false,
     // 선택한 이미지에서 약 이름을 읽고 있는지 여부
     val isProcessingSelectedImage: Boolean = false,
     // 선택한 사진의 OCR 실패 시 표시할 메시지
@@ -177,8 +179,8 @@ class MedicationCameraViewModel(
     private val accumulator = MedicationScanAccumulator()
     // 약품 사전을 백그라운드에서 준비하는 코루틴 작업
     private var catalogPreparationJob: Job? = null
-    // OCR 인식기를 준비하거나 예열하는 코루틴 작업
-    private var ocrPreparationJob: Job? = null
+    // 카메라와 갤러리 요청이 공유하는 인식기 준비 결과
+    private var ocrPreparation: Deferred<Boolean>? = null
     // 선택한 이미지 코루틴 작업
     private var selectedImageJob: Job? = null
 
@@ -198,23 +200,51 @@ class MedicationCameraViewModel(
                 Log.w("MedicationScan", "Catalog preparation will retry on lookup", error)
             }
         }
-        if (ocrPreparationJob?.isActive != true) ocrPreparationJob = viewModelScope.launch(Dispatchers.Default) {
-            // 작업을 시작한 시각. 경과 시간 계산의 기준점
-            val startedAt = System.nanoTime()
-            try {
-                recognizer.prepare()
-                Log.d("MedicationScan", "ocr_prepare_ms=${(System.nanoTime() - startedAt) / 1_000_000}")
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                Log.w("MedicationScan", "OCR preparation will retry on recognition", error)
-            }
+        if (ocrPreparation?.isCompleted == true) ocrPreparation = null
+        prepareOcr()
+    }
+
+    // 준비 중인 작업과 완료 결과를 재사용해 프레임마다 예열하지 않는다.
+    private fun prepareOcr(): Deferred<Boolean> = ocrPreparation ?: viewModelScope.async(Dispatchers.Default) {
+        // 작업을 시작한 시각. 경과 시간 계산의 기준점
+        val startedAt = System.nanoTime()
+        try {
+            recognizer.prepare()
+            Log.d("MedicationScan", "ocr_prepare_ms=${(System.nanoTime() - startedAt) / 1_000_000}")
+            true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w("MedicationScan", "OCR preparation failed", error)
+            false
         }
+    }.also { ocrPreparation = it }
+
+    // 실제 이미지를 ML Kit 입력으로 만들기 전에 인식기 준비가 성공했는지 확인한다.
+    private suspend fun awaitOcrPreparation(token: Long, selectedImage: Boolean): Boolean {
+        if (prepareOcr().await()) return true
+        if (token != session) return false
+
+        session++
+        cancelProcessing()
+        releaseRecognizer()
+        // 카메라 가이드와 갤러리 팝업에 각각 준비 실패를 표시한다.
+        val failureState = if (selectedImage) {
+            MedicationCameraUiState(
+                fromSelectedImage = true,
+                selectedImageError = context.getString(R.string.ocr_preparation_error),
+            )
+        } else {
+            MedicationCameraUiState(cameraOpen = true, ocrPreparationFailed = true)
+        }
+        update(failureState)
+        return false
     }
 
     // 스캔 종료나 다시 시도할 때 인식기의 자원을 정리한다.
     private fun releaseRecognizer() {
-        ocrPreparationJob?.cancel()
+        ocrPreparation?.cancel()
+        ocrPreparation = null
         recognizer.release()
     }
 
@@ -269,6 +299,7 @@ class MedicationCameraViewModel(
                 // Assign ownership inside IO so dispatcher-return cancellation cannot leak the bitmap.
                 withContext(Dispatchers.IO) { image = load() }
                 currentCoroutineContext().ensureActive()
+                if (!awaitOcrPreparation(token, selectedImage = true)) return@launch
                 // 원본에서 읽은 입력 데이터
                 val source = checkNotNull(image)
                 // 회전 보정을 위해 비교할 각도 목록
@@ -323,7 +354,8 @@ class MedicationCameraViewModel(
     }
 
     // 카메라 분석기가 새 프레임을 OCR로 보내도 되는지 현재 화면과 후보 상태를 확인한다.
-    fun canAnalyzeFrame(): Boolean = state.value.cameraOpen && state.value.groups.isEmpty()
+    fun canAnalyzeFrame(): Boolean = state.value.cameraOpen && state.value.groups.isEmpty() &&
+        !state.value.ocrPreparationFailed
 
     // 가이드 영상이 흔들려 다시 정지 상태를 기다릴 때 카메라의 진행 안내를 갱신한다.
     fun awaitSteadyFrame() {
@@ -354,7 +386,10 @@ class MedicationCameraViewModel(
         Log.d("MedicationScan", "frame_start id=${work.id} in_flight=${frameWork.size}")
         work.job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             // 작업을 수행한 뒤 받은 결과
-            val result = try { recognizeFrame(work, token) } catch (cancelled: CancellationException) {
+            val result = try {
+                if (!awaitOcrPreparation(token, selectedImage = false)) return@launch
+                recognizeFrame(work, token)
+            } catch (cancelled: CancellationException) {
                 // 검색 저장소 자체가 취소된 경우에도 현재 세션의 슬롯은 반환한다.
                 if (token == session && state.value.cameraOpen) {
                     work.result = FrameResult(message = context.getString(R.string.ocr_frame_interrupted))

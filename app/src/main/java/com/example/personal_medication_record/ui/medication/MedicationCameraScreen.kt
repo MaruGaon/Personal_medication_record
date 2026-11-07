@@ -307,6 +307,9 @@ internal fun MedicationCameraContent(
                         .width(guideWidth).height(viewportHeight - guideBottom).padding(top = 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally) {
                         when {
+                            state.ocrPreparationFailed -> Text(stringResource(R.string.ocr_preparation_error), color = Color.White,
+                                fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center, style = instructionStyle,
+                                modifier = Modifier.fillMaxWidth().testTag("live_scan_status"))
                             !cameraReady -> Text(stringResource(R.string.camera_preparing), color = Color.White, style = instructionStyle,
                                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                             // Keep the last completed OCR result visible while subsequent frames retry.

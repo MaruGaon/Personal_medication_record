@@ -172,6 +172,7 @@
     <string name="ocr_prepare_area">인식 영역을 준비하고 있어요. 잠시 고정해 주세요.</string>
     <string name="ocr_prescription_progress">약 이름 확인 %1$d/%2$d회 · 현재 %3$d개\n처방전을 그대로 유지해 주세요.</string>
     <string name="ocr_repeat">%1$d회 반복 인식</string>
+    <string name="ocr_preparation_error">글자 인식을 준비하지 못했어요. 다시 시도해 주세요.</string>
     <string name="ocr_reposition">글자를 읽지 못했어요. 약 이름을 다시 맞춰 주세요.</string>
     <string name="ocr_reposition_in_guide">글자를 읽지 못했어요. 가이드 안에 약 이름을 맞춰 주세요.</string>
     <string name="ocr_review">%1$d회 인식 · 약 이름을 확인해 주세요.</string>
@@ -287,7 +288,7 @@
     <string name="sunday_short">일</string>
     <string name="supply_days">복용 일수</string>
     <string name="supply_days_description">복용 일수, 며칠 치</string>
-    <string name="supply_days_hint">며칠 치 약인지 입력하세요</string>
+    <string name="supply_days_hint">비워두면 계속 복용</string>
     <string name="supply_days_invalid">복용 일수는 1일에서 %1$d일 사이로 입력해 주세요.</string>
     <string name="supply_days_max">복용 일수는 최대 %1$d일입니다.</string>
     <string name="supply_intake_limit">복용 일수와 시간 수를 조정해 총 %1$d회 이하로 입력해 주세요.</string>

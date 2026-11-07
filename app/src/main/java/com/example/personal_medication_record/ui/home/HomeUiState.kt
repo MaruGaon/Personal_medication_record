@@ -65,13 +65,13 @@ data class MedicationForm(
     val times: List<MedicationTime>,
     // 약 추가·수정에서 한 회차의 구성약으로 저장할 이름과 용량.
     val medicines: List<MedicationFormItem>,
-    /** 등록 시 입력한 며칠 치인지의 값. 기존 호출부의 미설정 값은 null로 구분한다. */
+    /** 입력한 복용 일수. 미입력은 반복 복용으로 저장한다. */
     val supplyDays: Int? = null,
 ) {
     // 약 추가·수정 ViewModel이 Compose 양식을 Room 저장용 도메인 값으로 검증하고 변환한다.
     fun toRegistration(): MedicationRegistration = MedicationRegistration(
         name = name.trim(),
-        supplyDays = requireNotNull(supplyDays) { "복용 일수를 입력해 주세요." },
+        supplyDays = supplyDays ?: MedicationRegistration.ONGOING_SUPPLY_DAYS,
         weekdays = weekdays.map { it.isoDay }.toSet(),
         times = times.map { it.storageValue },
         items = medicines.map { MedicationRegistrationItem(it.name.trim(), it.doseAmount, it.doseUnit, it.catalogItemId) },

@@ -106,7 +106,7 @@ private fun EditMedicationForm(
 // Room에서 읽은 묶음의 요일·시간·개별 약을 수정 화면의 초기 입력값으로 바꾼다.
 private fun MedicationEditDetails.toEditorState() = AddMedicationUiState(
     representativeName = name,
-    supplyDays = supplyDays?.toString().orEmpty(),
+    supplyDays = supplyDays?.takeIf { it > 0 }?.toString().orEmpty(),
     weekdays = MedicationWeekday.entries.filter { it.isoDay in weekdays }.toSet(),
     times = times.mapIndexed { index, time ->
         MedicationTimeInput(index, MedicationTime(time.substring(0, 2).toInt(), time.substring(3, 5).toInt()))
