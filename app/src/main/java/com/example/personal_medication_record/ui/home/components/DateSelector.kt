@@ -2,6 +2,7 @@ package com.example.personal_medication_record.ui.home.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -68,6 +69,7 @@ fun DateSelector(
     modifier: Modifier = Modifier,
     scrollRequest: DateSelectorScrollRequest? = null,
     onScrollRequestHandled: (DateSelectorScrollRequest) -> Unit = {},
+    todayDateKey: String? = null,
 ) {
     // 초기 선택한 인덱스
     val initialSelectedIndex = dates.indexOfFirst { it.dateKey == selectedDateKey }
@@ -105,6 +107,7 @@ fun DateSelector(
                 DateItem(
                     date = date,
                     selected = date.dateKey == selectedDateKey,
+                    isToday = date.dateKey == todayDateKey,
                     onClick = { onDateSelected(date) },
                     modifier = Modifier.width(itemWidth),
                 )
@@ -118,14 +121,20 @@ fun DateSelector(
 private fun DateItem(
     date: DateSelectorItem,
     selected: Boolean,
+    isToday: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // 홈에서 선택된 날짜의 글자와 원형 배경에 쓰는 강조색.
     val blue = Color(0xFF2F80ED)
+    val todayOutline = isToday && !selected
     // 배경 색상
     val backgroundColor by animateColorAsState(
-        targetValue = if (selected) blue else Color(0xFFF3F5F8),
+        targetValue = when {
+            selected -> blue
+            todayOutline -> Color.Transparent
+            else -> Color(0xFFF3F5F8)
+        },
         label = "dateBackground",
     )
     // 날짜나 횟수 숫자를 표시하는 글자색
@@ -138,7 +147,11 @@ private fun DateItem(
         modifier = modifier
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .localizedContentDescription(
-                stringResource(R.string.date_selector_description, date.dateKey, date.dayOfWeek),
+                stringResource(
+                    if (isToday) R.string.date_selector_today_description else R.string.date_selector_description,
+                    date.dateKey,
+                    date.dayOfWeek,
+                ),
                 mergeDescendants = true,
             )
             .padding(vertical = 8.dp),
@@ -147,15 +160,20 @@ private fun DateItem(
     ) {
         Text(
             text = date.dayOfWeek,
-            color = if (selected) blue else Color(0xFF536074),
+            color = when {
+                selected -> blue
+                isToday -> Color(0xFF469DCD)
+                else -> Color(0xFF536074)
+            },
             fontSize = 16.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            fontWeight = if (selected || isToday) FontWeight.Bold else FontWeight.Medium,
             modifier = Modifier.clearAndSetSemantics {},
         )
         Box(
             modifier = Modifier
                 .size(56.dp)
-                .background(backgroundColor, CircleShape),
+                .background(backgroundColor, CircleShape)
+                .then(if (todayOutline) Modifier.border(1.5.dp, Color(0xFF70C1EB), CircleShape) else Modifier),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -176,12 +194,13 @@ private fun DateSelectorPreview() {
     // 가로 날짜 선택 컴포넌트의 샘플 날짜 항목.
     val dates = remember { previewDates() }
     // 사용자가 선택한 날짜의 DB 조회 키
-    var selectedDateKey by remember { mutableStateOf("2024-08-01") }
+    var selectedDateKey by remember { mutableStateOf("2024-08-02") }
 
     MaterialTheme {
         DateSelector(
             dates = dates,
             selectedDateKey = selectedDateKey,
+            todayDateKey = "2024-08-01",
             onDateSelected = { selectedDateKey = it.dateKey },
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
         )

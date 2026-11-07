@@ -63,6 +63,7 @@ fun MedicationRoot(
         onDateScrollRequestHandled = homeViewModel::onDateScrollRequestHandled,
         onRecordScrollRequestHandled = homeViewModel::onRecordScrollRequestHandled,
         onHistoryRecordSelected = { homeViewModel.openRecord(it.dateKey, it.id) },
+        onHistoryDateSelected = homeViewModel::openHistoryDate,
         onTakenChanged = homeViewModel::setTaken,
         snackbarHostState = snackbar,
         historyUiState = history,

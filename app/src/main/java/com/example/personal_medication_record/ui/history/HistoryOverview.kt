@@ -14,11 +14,16 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -132,6 +137,87 @@ private fun OverviewLegend(label: String, count: Int, color: Color, modifier: Mo
             Text(label, fontSize = 10.sp, color = CaptionColor)
         }
         Text(stringResource(R.string.day_count, count), fontSize = 12.sp, color = HeadingColor, fontWeight = FontWeight.Medium)
+    }
+}
+
+// 현재 복용 약을 먼저 보여 주고 과거 목록은 펼쳤을 때 표시한다.
+@Composable
+internal fun HistoryMedicationSection(lists: HistoryMedicationLists, onRetry: () -> Unit) {
+    var previousExpanded by rememberSaveable { mutableStateOf(false) }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = Color.White,
+        shadowElevation = 2.dp,
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                stringResource(R.string.history_current_medications),
+                color = HeadingColor,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            if (lists.isLoading) {
+                Text(stringResource(R.string.history_loading), color = CaptionColor, fontSize = 13.sp)
+            }
+            lists.loadError?.let { error ->
+                Text(error, color = MissedRed, fontSize = 13.sp)
+                TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
+            }
+            if (!lists.isLoading && lists.loadError == null && lists.current.isEmpty()) {
+                Text(stringResource(R.string.history_current_medications_empty), color = CaptionColor, fontSize = 13.sp)
+            }
+            MedicationNameRows(lists.current)
+            Surface(
+                onClick = { previousExpanded = !previousExpanded },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = Color(0xFFF0F7FF),
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.history_previous_medications),
+                        modifier = Modifier.weight(1f),
+                        color = HeadingColor,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                    )
+                    Text(
+                        stringResource(if (previousExpanded) R.string.history_previous_collapse else R.string.history_previous_expand),
+                        color = CompletedBlue,
+                        fontSize = 12.sp,
+                    )
+                }
+            }
+            if (previousExpanded) {
+                if (!lists.isLoading && lists.loadError == null && lists.previous.isEmpty()) {
+                    Text(stringResource(R.string.history_previous_medications_empty), color = CaptionColor, fontSize = 13.sp)
+                }
+                MedicationNameRows(lists.previous)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MedicationNameRows(names: List<String>) {
+    if (names.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        names.forEach { name ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFFF7FAFE)).padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(Modifier.size(6.dp).background(CompletedBlue, CircleShape))
+                Text(name, color = HeadingColor, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            }
+        }
     }
 }
 

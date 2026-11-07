@@ -148,6 +148,7 @@ fun HomeScreen(
         item(key = "dates", contentType = "dates") {
             DateSelector(uiState.dates, uiState.selectedDateKey, onDateSelected,
                 scrollRequest = uiState.dateScrollRequest ?: dateScrollRequest,
+                todayDateKey = uiState.todayDateKey,
                 onScrollRequestHandled = { request ->
                     if (uiState.dateScrollRequest == request) {
                         dateScrollRequest = null

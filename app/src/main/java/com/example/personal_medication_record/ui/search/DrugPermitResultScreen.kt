@@ -114,7 +114,15 @@ internal fun DrugPermitResultScreen(
     val result = search.result.takeIf { search.request == request }
     LaunchedEffect(model, request) { model.permit.load(request) }
     // 허가정보 조회 성공 시 결과 목록과 상세 탐색에 사용하는 페이지.
-    val page = (result as? ApiResult.Success<DrugPermitPage>)?.data
+    val page = remember(result) {
+        (result as? ApiResult.Success<DrugPermitPage>)?.data?.let { response ->
+            response.copy(
+                query = response.query.decodePermitEntities(),
+                items = response.items.map { it.decodeDisplayFields() },
+            )
+        }
+    }
+    val displayQuery = remember(query) { query.decodePermitEntities() }
     // 검색 결과에서 선택하거나 표시할 약품 허가정보
     val detail = page?.items?.firstOrNull { it.itemSeq == (selectedItemSeq ?: preferredItemSeq) }
         ?: page?.takeIf { preferredItemSeq == null && pageNumber == 1 && it.hasNextPage != true }
@@ -167,7 +175,7 @@ internal fun DrugPermitResultScreen(
         }
         when {
             detail != null && document != null -> PermitDocumentReader(detail, document)
-            detail != null -> PermitDetailContent(detail, query, detailListState) {
+            detail != null -> PermitDetailContent(detail, displayQuery, detailListState) {
                 selectedDocument = it
             }
             page != null && page.items.isNotEmpty() -> PermitResultList(
@@ -558,6 +566,8 @@ private fun formatPermitDate(date: String): String =
 
 // 마크업 태그
 private val markupTag = Regex("""</?[a-zA-Z][a-zA-Z0-9:_-]*(?=[\s/>])[^>]*>""")
+// 일반 문장이나 XML 파싱 결과에 남은 HTML 이름·숫자 문자 참조를 찾는다.
+private val permitEntity = Regex("""&(?:[A-Za-z][A-Za-z0-9]*|#[0-9]+|#[xX][0-9a-fA-F]+);""")
 // 이스케이프된 닫는 꺾쇠 문자를 찾는 패턴
 private val escapedMarkupEnd = Regex("""\\u003e""", RegexOption.IGNORE_CASE)
 // 이스케이프된 여는 꺾쇠 문자를 찾는 패턴
@@ -635,7 +645,7 @@ private fun String.toDocumentBlocks(): List<PermitDocumentBlock> {
 
 // 허가사항 원문이나 파싱 실패 시 대체 본문에서 읽을 문단을 추린다.
 private fun String.toParagraphs(): List<PermitDocumentBlock.Paragraph> =
-    lineSequence().map { it.replace('\u00A0', ' ').trim() }
+    decodePermitEntities().lineSequence().map(String::trim)
         .filter { it.isNotEmpty() }.map { PermitDocumentBlock.Paragraph(it) }.toList()
 
 // 허가사항의 표 구간을 화면이 그릴 행·셀 구조로 변환한다.
@@ -661,7 +671,7 @@ private fun String.toPermitTable(): PermitDocumentBlock {
         // Some MFDS tables pack several aligned entries into each cell of a single row.
         // Use shared rows so a wrapping label cannot shift a number to the wrong entry.
         if (paragraphCount > 1 && paragraphs.all { it.size == paragraphCount } &&
-            cellContents.all { cellParagraph.replace(it, "").isBlank() }
+            cellContents.all { cellParagraph.replace(it, "").decodePermitEntities().isBlank() }
         ) {
             repeat(paragraphCount) { index -> rows.add(paragraphs.map { it[index] }) }
         } else {
@@ -676,7 +686,48 @@ private fun String.toPermitTable(): PermitDocumentBlock {
 }
 
 // 허가사항 표 셀 안의 마크업을 정리해 표시할 텍스트를 만든다.
-private fun String.toCellText(): String = toHtmlText().replace('\u00A0', ' ').trim()
+private fun String.toCellText(): String = toHtmlText().decodePermitEntities().trim()
+
+// 제품 식별자와 문서 구조는 원문으로 두고, 화면에 바로 표시하는 필드만 정리한다.
+private fun DrugPermitDetail.decodeDisplayFields(): DrugPermitDetail = copy(
+    itemName = itemName.decodePermitEntities().trim(),
+    englishName = englishName?.decodePermitEntities()?.trim(),
+    manufacturer = manufacturer?.decodePermitEntities()?.trim(),
+    professionalClassification = professionalClassification?.decodePermitEntities()?.trim(),
+    appearance = appearance?.decodePermitEntities()?.trim(),
+    ingredients = ingredients?.decodePermitEntities(),
+    mainIngredients = mainIngredients?.decodePermitEntities(),
+)
+
+// 문자 참조만 바꿔 일반 본문의 줄바꿈과 꺾쇠 기호를 유지한다.
+private fun String.decodePermitEntities(): String {
+    var decoded = this
+    val replacements = mutableMapOf<String, String>()
+    // XML이나 API에서 한 번 더 이스케이프된 &amp;nbsp; 형태도 처리한다.
+    repeat(3) {
+        val next = permitEntity.replace(decoded) { match ->
+            replacements.getOrPut(match.value) { match.value.decodePermitEntity() }
+        }
+        if (next == decoded) return decoded.replace('\u00A0', ' ').replace('\u202F', ' ')
+        decoded = next
+    }
+    return decoded.replace('\u00A0', ' ').replace('\u202F', ' ')
+}
+
+private fun String.decodePermitEntity(): String {
+    if (!startsWith("&#")) {
+        return Html.fromHtml(this, Html.FROM_HTML_MODE_COMPACT).toString().ifEmpty { this }
+    }
+    // 숫자 참조의 공백과 개행은 HTML 파서에서 합쳐질 수 있어 문자로 직접 변환한다.
+    val hexadecimal = startsWith("&#x", ignoreCase = true)
+    val digits = substring(if (hexadecimal) 3 else 2, lastIndex)
+    val codePoint = digits.toIntOrNull(if (hexadecimal) 16 else 10) ?: return this
+    return when {
+        codePoint == 9 || codePoint == 10 || codePoint == 13 -> codePoint.toChar().toString()
+        codePoint in 0x20..0x10FFFF && codePoint !in 0xD800..0xDFFF -> String(Character.toChars(codePoint))
+        else -> this
+    }
+}
 
 // 허가 문서 XML을 읽어 문단과 제목에 표시할 텍스트를 얻는다.
 private fun readXmlText(document: String): String = buildString {

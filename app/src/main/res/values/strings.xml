@@ -47,6 +47,7 @@
     <string name="colors">색상</string>
     <string name="confirm_delete">삭제하시겠습니까?</string>
     <string name="date_selector_description">%1$s %2$s요일</string>
+    <string name="date_selector_today_description">오늘, %1$s %2$s요일</string>
     <string name="day_count">%1$d일</string>
     <string name="delete">삭제</string>
     <string name="delete_intake_time">복용 시간 삭제</string>
@@ -86,6 +87,13 @@
     <string name="history_calendar_title">%1$d월 복약 캘린더</string>
     <string name="history_current_month">이번 달 복용 현황</string>
     <string name="history_current_month_help">이번 달 복약 현황을 확인하세요</string>
+    <string name="history_current_medications">현재 먹고 있는 약</string>
+    <string name="history_current_medications_empty">현재 먹고 있는 약이 없습니다.</string>
+    <string name="history_previous_medications">예전 복용 약</string>
+    <string name="history_previous_medications_empty">예전 복용 약이 없습니다.</string>
+    <string name="history_previous_expand">펼치기</string>
+    <string name="history_previous_collapse">접기</string>
+    <string name="history_medications_error">복용 약 목록을 불러오지 못했어요.</string>
     <string name="history_empty_month">이 달에 표시할 복약 기록이 없습니다.</string>
     <string name="history_empty_overview">이 달에 집계할 복약 기록이 없습니다.</string>
     <string name="history_item_dose">%1$s %2$s%3$s</string>

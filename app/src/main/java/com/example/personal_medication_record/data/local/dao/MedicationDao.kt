@@ -16,6 +16,7 @@ import com.example.personal_medication_record.data.local.entity.MedicationGroupT
 import com.example.personal_medication_record.data.local.entity.MedicationGroupWeekdayEntity
 import com.example.personal_medication_record.domain.medication.DoseUnits
 import com.example.personal_medication_record.domain.medication.MedicationDateBounds
+import com.example.personal_medication_record.domain.medication.MedicationNameHistory
 import com.example.personal_medication_record.domain.medication.MedicationRegistration
 import com.example.personal_medication_record.domain.medication.MedicationSchedule
 import java.text.ParsePosition
@@ -559,6 +560,28 @@ abstract class MedicationDao {
         LIMIT :limit
     """)
     abstract fun observeRecentIntakes(limit: Int): Flow<List<IntakeRecordWithItems>>
+
+    // 남은 회차와 실제 복용 완료 회차의 구성약 이름을 읽어 같은 이름을 하나로 합친다.
+    @Query("""
+        WITH usage AS (
+            SELECT TRIM(item.medicineNameSnapshot) AS name,
+                   CASE WHEN r.takenAt IS NULL THEN 1 ELSE 0 END AS pending,
+                   r.takenAt
+            FROM intake_records AS r
+            JOIN intake_record_items AS item ON item.recordId = r.id
+            JOIN medication_groups AS g ON g.id = r.groupId
+            WHERE r.cancelledAt IS NULL
+              AND (r.takenAt IS NOT NULL OR (g.deletedAt IS NULL AND r.scheduledDate >= :today))
+        )
+        SELECT name, MAX(pending) AS isCurrent
+        FROM usage
+        WHERE name <> ''
+        GROUP BY name
+        ORDER BY MAX(pending) DESC,
+                 CASE WHEN MAX(pending) = 0 THEN MAX(takenAt) END DESC,
+                 name COLLATE NOCASE, name
+    """)
+    abstract fun observeMedicationNames(today: String): Flow<List<MedicationNameHistory>>
 
     /** 캘린더 완료 여부는 오늘을 포함한 각 날짜의 전체 예정 회차를 기준으로 판단한다. */
     // 기록 캘린더와 월별 현황에서 사용한다. 기준일까지 날짜별 전체 예정과 완료 횟수를 집계해 전부·일부·미복용 판정에 사용한다.

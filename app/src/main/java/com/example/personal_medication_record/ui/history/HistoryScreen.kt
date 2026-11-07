@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.sp
 import com.example.personal_medication_record.R
 
 /** 월 변경 이벤트를 호출부에 전달하고 해당 월의 조회 결과를 표시한다. */
-// 기록 탭에 헤더, 캘린더, 월간 현황 및 최근 기록을 순서대로 표시한다.
+// 기록 탭에 캘린더, 월간 현황, 약 목록과 최근 기록을 순서대로 표시한다.
 @Composable
 fun HistoryScreen(
     uiState: HistoryUiState,
@@ -46,6 +46,7 @@ fun HistoryScreen(
     modifier: Modifier = Modifier,
     onRetry: () -> Unit = {},
     onRecordSelected: (HistoryIntakeItem) -> Unit = {},
+    onDateSelected: ((String) -> Unit)? = null,
 ) {
     Column(
         modifier = modifier.fillMaxSize().testTag("history_screen")
@@ -54,7 +55,7 @@ fun HistoryScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         HistoryHeader(uiState.displayedMonth)
-        MonthlyMedicationCalendar(uiState, onMonthChanged)
+        MonthlyMedicationCalendar(uiState, onMonthChanged, onDateSelected = onDateSelected)
         when {
             uiState.isLoading -> Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -74,6 +75,7 @@ fun HistoryScreen(
         if (!uiState.isLoading && (uiState.loadError == null || uiState.dailySummaries.isNotEmpty())) {
             MonthlyMedicationOverviewCard(uiState)
         }
+        HistoryMedicationSection(uiState.medicationLists, onRetry = onRetry)
         RecentMedicationRecords(uiState, onRetry = onRetry, onRecordSelected = onRecordSelected)
     }
 }

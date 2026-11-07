@@ -31,6 +31,8 @@ data class HomeUiState(
     val canChangeIntakeStatus: Boolean = false,
     // 복용 상태 저장 중이라 버튼을 잠시 비활성화할 회차 ID.
     val changingRecordIds: Set<Long> = emptySet(),
+    // 선택한 날짜와 별개로 날짜 줄에서 오늘을 표시하는 기기 현지 날짜.
+    val todayDateKey: String? = null,
 )
 
 /** 기록 화면에서 지정한 날짜의 특정 약 카드로 한 번 이동한다. */

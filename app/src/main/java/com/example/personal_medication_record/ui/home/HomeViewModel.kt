@@ -144,12 +144,14 @@ class HomeViewModel @Inject constructor(
             dateScrollRequest = selection?.takeIf { it.date == date }?.scrollRequest,
             recordScrollRequest = selection?.takeIf { it.date == date }?.recordScrollRequest,
             canChangeIntakeStatus = date == today,
+            todayDateKey = today,
         )
     }.combine(changingRecords) { ui, changing ->
         ui.copy(changingRecordIds = changing)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000),
         HomeUiState(dates.value.map { it.item }, selectedDate.value,
-            dates.value.first { it.item.dateKey == selectedDate.value }.label, isLoading = true))
+            dates.value.first { it.item.dateKey == selectedDate.value }.label,
+            isLoading = true, todayDateKey = todayDate.value))
 
     // 홈 날짜 줄에서 누른 날짜를 그대로 선택하고 범위 내 약 목록을 보여 준다.
     fun selectDate(date: DateSelectorItem) {
@@ -217,6 +219,12 @@ class HomeViewModel @Inject constructor(
         // 이번 변경이나 비교에 사용하는 현재 값
         val current = dateSelection.value ?: return
         if (current.scrollRequest == request) dateSelection.value = current.copy(scrollRequest = null)
+    }
+
+    // 기록 캘린더에서 고른 날짜를 그대로 열고 홈 날짜 줄을 해당 위치로 이동한다.
+    fun openHistoryDate(date: String) {
+        dateSelectionJob?.cancel()
+        applyDateSelection(date, scrollToDate = true)
     }
 
     // 최근 복용 목록에서 선택한 회차의 날짜로 이동하고 해당 카드에 스크롤을 요청한다.

@@ -87,11 +87,19 @@ data class HistoryUiState(
     val isLoadingRecent: Boolean = false,
     // 최근 복용 목록 조회에 실패했을 때의 안내 문구
     val recentLoadError: String? = null,
+    val medicationLists: HistoryMedicationLists = HistoryMedicationLists(),
 ) {
     init {
         require(dailySummaries.keys.all { it in 1..displayedMonth.daysInMonth })
     }
 }
+
+data class HistoryMedicationLists(
+    val current: List<String> = emptyList(),
+    val previous: List<String> = emptyList(),
+    val isLoading: Boolean = false,
+    val loadError: String? = null,
+)
 
 data class HistoryIntakeItem(
     // 복약 회차을 구분하는 식별자

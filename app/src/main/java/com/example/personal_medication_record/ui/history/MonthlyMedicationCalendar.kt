@@ -2,6 +2,7 @@ package com.example.personal_medication_record.ui.history
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,11 +23,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -42,6 +45,7 @@ fun MonthlyMedicationCalendar(
     uiState: HistoryUiState,
     onMonthChanged: (HistoryMonth) -> Unit,
     modifier: Modifier = Modifier,
+    onDateSelected: ((String) -> Unit)? = null,
 ) {
     // 월 제목과 그리드 날짜를 구성하는 현재 선택 연월.
     val month = uiState.displayedMonth
@@ -79,7 +83,13 @@ fun MonthlyMedicationCalendar(
                             val status = if (day.isCurrentMonth) {
                                 uiState.dailySummaries[day.day]?.status ?: DayIntakeStatus.NO_SCHEDULE
                             } else DayIntakeStatus.NO_SCHEDULE
-                            CalendarDay(day, status, Modifier.weight(1f))
+                            val selectDate = onDateSelected?.takeIf {
+                                status != DayIntakeStatus.NO_SCHEDULE && !uiState.isLoading && uiState.loadError == null
+                            }
+                            CalendarDay(
+                                day, status, Modifier.weight(1f),
+                                onClick = selectDate?.let { select -> { select(day.dateKey) } },
+                            )
                         }
                     }
                 }
@@ -121,7 +131,12 @@ private fun MonthArrow(previous: Boolean, enabled: Boolean, onClick: () -> Unit)
 
 // 한 날짜 칸을 현재 월 여부와 복용 상태에 맞게 표시한다.
 @Composable
-private fun CalendarDay(day: HistoryCalendarDay, status: DayIntakeStatus, modifier: Modifier = Modifier) {
+private fun CalendarDay(
+    day: HistoryCalendarDay,
+    status: DayIntakeStatus,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+) {
     // 날짜 칸의 복용 상태나 월 소속을 표시하는 배경색.
     val background = if (!day.isCurrentMonth) Color(0xFFF5F7FA) else when (status) {
         DayIntakeStatus.COMPLETED -> Color(0xFFEAF4FF)
@@ -134,7 +149,10 @@ private fun CalendarDay(day: HistoryCalendarDay, status: DayIntakeStatus, modifi
             stringResource(R.string.calendar_date_status, day.year, day.month, day.day, stringResource(status.labelRes)),
             mergeDescendants = true,
         )
-        .background(background, CircleShape), contentAlignment = Alignment.Center) {
+        .background(background, CircleShape)
+        .then(if (onClick != null) Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onClick) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
         if (day.isCurrentMonth && status != DayIntakeStatus.NO_SCHEDULE) {
             Column(Modifier.fillMaxSize().padding(vertical = 2.dp).clearAndSetSemantics {},
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {

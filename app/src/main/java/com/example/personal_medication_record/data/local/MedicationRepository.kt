@@ -6,6 +6,7 @@ import com.example.personal_medication_record.data.local.dao.MedicationDao
 import com.example.personal_medication_record.data.reminder.MedicationReminderScheduler
 import com.example.personal_medication_record.domain.medication.DailyIntakeSummary
 import com.example.personal_medication_record.domain.medication.MedicationDateBounds
+import com.example.personal_medication_record.domain.medication.MedicationNameHistory
 import com.example.personal_medication_record.domain.medication.MedicationEditDetails
 import com.example.personal_medication_record.domain.medication.MedicationOccurrence
 import com.example.personal_medication_record.domain.medication.MedicationOccurrenceItem
@@ -120,6 +121,10 @@ class MedicationRepository @Inject constructor(
     // HistoryViewModel의 최근 복용 목록용이다. 선택 월과 별개로 실제 복용을 마친 최신 다섯 회차를 관찰한다.
     fun observeRecentIntakes(): Flow<List<MedicationOccurrence>> =
         dao.observeRecentIntakes(limit = 5).map(::toOccurrences).flowOn(Dispatchers.IO)
+
+    // 선택한 달에 상관없이 현재 복용 중인 약과 과거 복용 약을 관찰한다.
+    fun observeMedicationNames(today: String): Flow<List<MedicationNameHistory>> =
+        dao.observeMedicationNames(today).distinctUntilChanged().flowOn(Dispatchers.IO)
 
     // HomeViewModel이 날짜 전후의 약 목록 캐시를 구독할 때 호출한다. 날짜 키를 검증하고 미복용을 보충한 뒤 Room 범위 Flow를 연결한다.
     fun observeHomeMedicationsInRange(fromDate: String, toDateExclusive: String): Flow<List<MedicationOccurrence>> = flow {

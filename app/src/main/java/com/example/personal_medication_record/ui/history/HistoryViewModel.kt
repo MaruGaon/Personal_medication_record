@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 
@@ -55,6 +56,7 @@ class HistoryViewModel @Inject constructor(
     private var lastLoaded: HistoryUiState? = null
     // 마지막 최근
     private var lastRecent: RecentIntakesState? = null
+    private var lastMedicationLists: HistoryMedicationLists? = null
 
     // 월별 복용 집계에 적용할 기기 현지 날짜 키
     private val asOfDate = dateRefresh.flatMapLatest {
@@ -67,7 +69,7 @@ class HistoryViewModel @Inject constructor(
                 delay((MedicationSchedule.nextMidnightAfter(now) - now).coerceAtLeast(1))
             }
         }
-    }.distinctUntilChanged()
+    }.distinctUntilChanged().shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
     // 월별 복용 상태 조회 결과를 전달하는 흐름
     private val monthly = combine(selectedMonth, asOfDate, reload) { month, date, _ -> month to date }
@@ -100,11 +102,34 @@ class HistoryViewModel @Inject constructor(
             }
     }
 
+    // 개별 약 이름 목록은 캘린더의 선택 월과 독립적으로 관찰한다.
+    private val medicationLists = combine(asOfDate, reload) { date, _ -> date }
+        .flatMapLatest { date ->
+            repository.observeMedicationNames(date)
+                .map { medications ->
+                    val (current, previous) = medications.partition { it.isCurrent }
+                    HistoryMedicationLists(current.map { it.name }, previous.map { it.name })
+                        .also { lastMedicationLists = it }
+                }
+                .onStart { emit(lastMedicationLists ?: HistoryMedicationLists(isLoading = true)) }
+                .catch { error ->
+                    Log.e("MedicationHistory", "Could not load medication names", error)
+                    emit((lastMedicationLists ?: HistoryMedicationLists())
+                        .copy(loadError = context.getString(R.string.history_medications_error)))
+                }
+        }
+
     // 복약 기록에 사용하는 상태
-    val state = combine(monthly, recent) { month, latest ->
-        month.copy(recentIntakes = latest.items, isLoadingRecent = latest.isLoading, recentLoadError = latest.error)
+    val state = combine(monthly, recent, medicationLists) { month, latest, lists ->
+        month.copy(
+            recentIntakes = latest.items,
+            isLoadingRecent = latest.isLoading,
+            recentLoadError = latest.error,
+            medicationLists = lists,
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000),
-        HistoryUiState(historyMonth(monthKey.value), isLoading = true, isLoadingRecent = true))
+        HistoryUiState(historyMonth(monthKey.value), isLoading = true, isLoadingRecent = true,
+            medicationLists = HistoryMedicationLists(isLoading = true)))
 
     // 캘린더 월 이동 버튼에서 받은 연월을 저장해 해당 월의 Room 조회를 갱신한다.
     fun selectMonth(month: HistoryMonth) { savedState["history_selected_month"] = month.key() }

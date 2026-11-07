@@ -74,6 +74,7 @@ fun MedicationApp(
     onRecordScrollRequestHandled: (HomeRecordScrollRequest) -> Unit = {},
     reminderPermissionNotice: (@Composable () -> Unit)? = null,
     onDatePicked: (DateSelectorItem) -> Unit = onDateSelected,
+    onHistoryDateSelected: ((String) -> Unit)? = null,
 ) {
     // 약 추가 화면이 열려 있는지 여부
     var addingMedication by rememberSaveable { mutableStateOf(false) }
@@ -206,6 +207,13 @@ fun MedicationApp(
                         uiState = historyUiState,
                         onMonthChanged = onHistoryMonthChanged,
                         onRetry = onHistoryRetry,
+                        onDateSelected = onHistoryDateSelected?.let { select ->
+                            { date ->
+                                select(date)
+                                selectedTab = MainTab.HOME
+                                onDestinationSelected(MainTab.HOME)
+                            }
+                        },
                         onRecordSelected = { record ->
                             onHistoryRecordSelected(record)
                             selectedTab = MainTab.HOME
