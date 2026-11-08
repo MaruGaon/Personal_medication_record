@@ -19,6 +19,7 @@ import com.example.personal_medication_record.domain.medication.MedicationDateBo
 import com.example.personal_medication_record.domain.medication.MedicationNameHistory
 import com.example.personal_medication_record.domain.medication.MedicationRegistration
 import com.example.personal_medication_record.domain.medication.MedicationSchedule
+import com.example.personal_medication_record.domain.medication.MedicationScheduleOverview
 import java.text.ParsePosition
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -517,6 +518,20 @@ abstract class MedicationDao {
     @Transaction
     @Query("SELECT * FROM intake_records WHERE id = :id")
     abstract suspend fun getIntake(id: Long): IntakeRecordWithItems?
+
+    // 홈 상세를 열 때만 같은 약 묶음의 첫 완료 시각과 마지막 남은 예정일을 조회한다.
+    @Query("""
+        SELECT MIN(history.takenAt) AS firstTakenAt,
+               MAX(CASE WHEN history.takenAt IS NULL AND history.scheduledDate >= :today
+                        THEN history.scheduledDate END) AS lastPendingDate,
+               g.supplyDays, g.totalIntakeCount, COUNT(history.takenAt) AS completedIntakeCount, g.deletedAt
+        FROM intake_records AS selected
+        JOIN medication_groups AS g ON g.id = selected.groupId
+        LEFT JOIN intake_records AS history ON history.groupId = g.id AND history.cancelledAt IS NULL
+        WHERE selected.id = :recordId AND selected.cancelledAt IS NULL
+        GROUP BY g.id
+    """)
+    abstract suspend fun getScheduleOverview(recordId: Long, today: String): MedicationScheduleOverview?
 
     /** 현재 약 정보와 당시 구성 스냅샷을 같은 트랜잭션에서 조회·저장한다. */
     // 특정 날짜와 시각에 한 회차를 직접 만드는 DAO 진입점이다. 자동 등록에서는 별도의 일정 생성 흐름을 사용한다.

@@ -32,6 +32,7 @@ import com.example.personal_medication_record.ui.home.HomeRecordScrollRequest
 import com.example.personal_medication_record.ui.home.HomeScreen
 import com.example.personal_medication_record.ui.home.HomeUiState
 import com.example.personal_medication_record.ui.home.MedicationForm
+import com.example.personal_medication_record.ui.home.MedicationScheduleDetails
 import com.example.personal_medication_record.ui.home.MedicationUiItem
 import com.example.personal_medication_record.ui.home.components.DateSelectorItem
 import com.example.personal_medication_record.ui.home.components.DateSelectorScrollRequest
@@ -75,6 +76,7 @@ fun MedicationApp(
     reminderPermissionNotice: (@Composable () -> Unit)? = null,
     onDatePicked: (DateSelectorItem) -> Unit = onDateSelected,
     onHistoryDateSelected: ((String) -> Unit)? = null,
+    loadMedicationScheduleDetails: (suspend (Long) -> MedicationScheduleDetails)? = null,
 ) {
     // 약 추가 화면이 열려 있는지 여부
     var addingMedication by rememberSaveable { mutableStateOf(false) }
@@ -174,6 +176,7 @@ fun MedicationApp(
                         onDeleteMedication = onDeleteMedication,
                         onRetry = onHomeRetry,
                         onTakenChanged = onTakenChanged,
+                        loadMedicationScheduleDetails = loadMedicationScheduleDetails,
                         onTodayClick = onTodayClick,
                         onDateScrollRequestHandled = onDateScrollRequestHandled,
                         onRecordScrollRequestHandled = onRecordScrollRequestHandled,

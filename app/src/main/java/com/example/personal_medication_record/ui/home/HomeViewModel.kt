@@ -9,6 +9,7 @@ import com.example.personal_medication_record.R
 import com.example.personal_medication_record.data.local.MedicationRepository
 import com.example.personal_medication_record.domain.medication.MedicationDateBounds
 import com.example.personal_medication_record.domain.medication.MedicationOccurrence
+import com.example.personal_medication_record.domain.medication.MedicationRegistration
 import com.example.personal_medication_record.domain.medication.MedicationSchedule
 import com.example.personal_medication_record.ui.home.components.DateSelectorItem
 import com.example.personal_medication_record.ui.home.components.DateSelectorScrollRequest
@@ -20,7 +21,10 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.math.BigDecimal
 import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -290,6 +294,34 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    // 상세 팝업에서 첫 실제 복용일과 기기 기준 오늘의 남은 기간을 표시한다.
+    suspend fun loadMedicationScheduleDetails(recordId: Long): MedicationScheduleDetails {
+        val unavailable = context.getString(R.string.medication_load_short_error)
+        val unavailableDetails = MedicationScheduleDetails(unavailable, unavailable)
+        return try {
+            val today = MedicationSchedule.dateAt(System.currentTimeMillis())
+            val schedule = repository.getScheduleOverview(recordId, today) ?: return unavailableDetails
+            val dateLabel = SimpleDateFormat(context.getString(R.string.home_date_pattern), Locale.KOREAN)
+            val firstTakenDate = schedule.firstTakenAt?.let { dateLabel.format(Date(it)) }
+                ?: context.getString(R.string.home_details_first_taken_missing)
+            val remainingPeriod = when {
+                schedule.deletedAt != null -> context.getString(R.string.home_details_period_ended)
+                schedule.supplyDays == MedicationRegistration.ONGOING_SUPPLY_DAYS ->
+                    context.getString(R.string.home_details_period_ongoing)
+                schedule.totalIntakeCount?.let { schedule.completedIntakeCount >= it } == true ->
+                    context.getString(R.string.taken)
+                schedule.lastPendingDate != null -> context.remainingPeriodLabel(today, schedule.lastPendingDate)
+                else -> context.getString(R.string.no_intake_schedule)
+            }
+            MedicationScheduleDetails(firstTakenDate, remainingPeriod)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.e("HomeMedication", "Could not load medication schedule details", error)
+            unavailableDetails
+        }
+    }
+
     // 오늘 카드의 복용 상태를 바꿀 때 실제 버튼 시각을 Room에 전달하고 같은 회차의 중복 저장을 막는다.
     fun setTaken(medication: MedicationUiItem, taken: Boolean) {
         // DB에 저장된 복약 회차의 고유 ID
@@ -374,24 +406,46 @@ private data class HomeRangeCache(
     fun contains(date: String): Boolean = loaded && date >= dates.first().item.dateKey && date <= dates.last().item.dateKey
 }
 
+// 복약 예정의 날짜 키끼리 비교해 시간대나 일광 절약 시간과 무관하게 남은 달력 일수를 구한다.
+private fun Context.remainingPeriodLabel(today: String, lastDate: String): String {
+    if (lastDate == today) return getString(R.string.home_details_period_today)
+    val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply {
+        timeZone = TimeZone.getTimeZone("UTC")
+        isLenient = false
+    }
+    val end = requireNotNull(dateFormat.parse(lastDate))
+    val start = requireNotNull(dateFormat.parse(today))
+    val days = TimeUnit.MILLISECONDS.toDays(end.time - start.time)
+    val endLabel = SimpleDateFormat(getString(R.string.home_date_pattern), Locale.KOREAN).apply {
+        timeZone = dateFormat.timeZone
+    }.format(end)
+    return getString(R.string.home_details_period_days, days, endLabel)
+}
+
 // Room에서 읽은 회차를 홈 약 카드의 시간, 용량, 완료 시각과 상태로 변환한다.
 private fun MedicationOccurrence.toHomeItem(context: Context): MedicationUiItem {
     // 해석한 시각
     val parsedTime = MedicationTime(time.substring(0, 2).toInt(), time.substring(3, 5).toInt())
-    // 홈 회차 카드에 붙이는 1회 복용량 또는 약 종류 수 문구.
-    val dose = when (items.size) {
-        0 -> context.getString(R.string.home_no_medication_details)
-        1 -> items.single().let {
-            context.getString(
+    // 상세 팝업에 표시할 구성 약과 1회 복용량. 단일 약의 문구는 카드에서도 사용한다.
+    val detailItems = items.map { item ->
+        MedicationDetailItem(
+            name = item.name,
+            doseLabel = context.getString(
                 R.string.dose_amount_and_unit,
-                BigDecimal.valueOf(it.amount).stripTrailingZeros().toPlainString(),
-                context.doseUnitLabel(it.unit),
-            )
-        }
-        else -> context.getString(R.string.ingredient_count, items.size)
+                BigDecimal.valueOf(item.amount).stripTrailingZeros().toPlainString(),
+                context.doseUnitLabel(item.unit),
+            ),
+        )
+    }
+    // 홈 회차 카드에 붙이는 1회 복용량 또는 약 종류 수 문구.
+    val dose = when (detailItems.size) {
+        0 -> context.getString(R.string.home_no_medication_details)
+        1 -> detailItems.single().doseLabel
+        else -> context.getString(R.string.ingredient_count, detailItems.size)
     }
     return MedicationUiItem(key, name, parsedTime.displayLabel(context), dose, isTaken, recordId,
-        takenTimeLabel = if (isTaken) intakeTimeLabel(context, takenAt, date) else null)
+        takenTimeLabel = if (isTaken) intakeTimeLabel(context, takenAt, date) else null,
+        detailItems = detailItems)
 }
 
 // 홈 선택과 날짜 범위 계산에서 사용할 현지 날짜 키를 만든다.

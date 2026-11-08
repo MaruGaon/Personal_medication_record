@@ -50,7 +50,7 @@ import androidx.compose.ui.unit.sp
 import com.example.personal_medication_record.R
 import com.example.personal_medication_record.ui.home.MedicationUiItem
 
-// 홈에 약 회차 한 개를 표시한다. 탭으로 복용 상태 변경, 길게 눌러 편집, 오른쪽 밀기로 삭제 확인을 연결한다.
+// 홈에 약 회차 한 개를 표시한다. 탭으로 복용 상태 변경, 길게 눌러 상세, 오른쪽 밀기로 삭제 확인을 연결한다.
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 internal fun MedicationCard(
@@ -98,7 +98,7 @@ internal fun MedicationCard(
                     onClickLabel = if (onTakenChanged != null) {
                         stringResource(if (medication.isTaken) R.string.mark_missed else R.string.mark_taken)
                     } else null,
-                    onLongClickLabel = stringResource(R.string.edit_medication),
+                    onLongClickLabel = stringResource(R.string.home_details_open),
                     onClick = { onTakenChanged?.invoke(!medication.isTaken) },
                     onLongClick = onLongClick,
                 ),

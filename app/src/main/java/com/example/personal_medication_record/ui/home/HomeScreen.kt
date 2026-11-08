@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -58,7 +59,7 @@ import java.util.Locale
 import kotlinx.coroutines.launch
 
 /** DB 조회/저장은 호출부의 책임이며, 화면은 전달받은 상태를 그리고 사용자 이벤트만 전달한다. */
-// 홈 날짜 줄과 선택일 약 목록을 표시한다. 날짜 선택, 복용 상태 전환, 길게 누르기 및 밀어서 삭제 이벤트를 상위에 전달한다.
+// 홈 날짜 줄과 약 목록, 길게 누르기로 여는 복약 상세를 표시한다.
 @Composable
 fun HomeScreen(
     uiState: HomeUiState,
@@ -75,7 +76,10 @@ fun HomeScreen(
     onRecordScrollRequestHandled: (HomeRecordScrollRequest) -> Unit = {},
     reminderPermissionNotice: (@Composable () -> Unit)? = null,
     onDatePicked: (DateSelectorItem) -> Unit = onDateSelected,
+    loadMedicationScheduleDetails: (suspend (Long) -> MedicationScheduleDetails)? = null,
 ) {
+    // 상세 팝업을 열어 둔 선택 날짜의 복약 카드 ID.
+    var detailsId by rememberSaveable(uiState.selectedDateKey) { mutableStateOf<String?>(null) }
     // 삭제 확인 팝업에 표시할 복약 카드의 ID
     var deletingId by rememberSaveable(uiState.selectedDateKey) { mutableStateOf<String?>(null) }
     // 홈에서 날짜나 약 카드 위치로 스크롤을 실행하는 Compose 코루틴 범위.
@@ -193,7 +197,7 @@ fun HomeScreen(
         items(items = uiState.medications, key = { "medication:${it.id}" }, contentType = { "medication" }) { medication ->
             MedicationCard(
                 medication = medication,
-                onLongClick = { onEditMedication(medication) },
+                onLongClick = { detailsId = medication.id },
                 onSwipeDelete = { deletingId = medication.id },
                 onTakenChanged = onTakenChanged?.takeIf { uiState.canChangeIntakeStatus }
                     ?.let { callback -> { taken: Boolean -> callback(medication, taken) } },
@@ -216,6 +220,29 @@ fun HomeScreen(
                 scope.launch { listState.animateScrollToItem(0) }
             },
             onDismiss = { pickingDate = false },
+        )
+    }
+
+    uiState.medications.firstOrNull { it.id == detailsId }?.let { medication ->
+        // 선택 회차나 오늘 날짜가 바뀌면 다시 읽고, 팝업을 닫으면 조회를 취소한다.
+        val recordId = medication.recordId
+        val schedule by produceState<MedicationScheduleDetails?>(
+            null, recordId, medication.takenTimeLabel, uiState.todayDateKey, loadMedicationScheduleDetails,
+        ) {
+            value = null
+            if (recordId != null && loadMedicationScheduleDetails != null) {
+                value = loadMedicationScheduleDetails(recordId)
+            }
+        }
+        HomeMedicationDetailsDialog(
+            medication = medication,
+            schedule = schedule,
+            isLoading = schedule == null && recordId != null && loadMedicationScheduleDetails != null,
+            onDismiss = { detailsId = null },
+            onEdit = {
+                detailsId = null
+                onEditMedication(medication)
+            },
         )
     }
 

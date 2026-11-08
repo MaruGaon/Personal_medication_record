@@ -25,5 +25,15 @@ data class MedicationOccurrence(
 
 data class MedicationOccurrenceItem(/* 현재 복약 항목 또는 제품의 이름 */ val name: String, /* 복약에서 사용하는 개수 */ val amount: Double, /* 복약에서 사용하는 단위 */ val unit: String)
 
+/** 홈 상세에서 선택한 회차가 속한 약 묶음의 복용 이력과 남은 일정. */
+data class MedicationScheduleOverview(
+    val firstTakenAt: Long?,
+    val lastPendingDate: String?,
+    val supplyDays: Int?,
+    val totalIntakeCount: Int?,
+    val completedIntakeCount: Int,
+    val deletedAt: Long?,
+)
+
 /** 취소되지 않은 실제 복약 회차의 첫 날짜와 마지막 날짜. */
 data class MedicationDateBounds(/* 첫 날짜 */ val firstDate: String? = null, /* 마지막 날짜 */ val lastDate: String? = null)

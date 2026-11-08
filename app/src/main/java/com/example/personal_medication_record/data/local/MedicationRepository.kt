@@ -12,6 +12,7 @@ import com.example.personal_medication_record.domain.medication.MedicationOccurr
 import com.example.personal_medication_record.domain.medication.MedicationOccurrenceItem
 import com.example.personal_medication_record.domain.medication.MedicationRegistration
 import com.example.personal_medication_record.domain.medication.MedicationRegistrationItem
+import com.example.personal_medication_record.domain.medication.MedicationScheduleOverview
 import java.text.ParsePosition
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -108,6 +109,10 @@ class MedicationRepository @Inject constructor(
     suspend fun getHomeDateBounds(): MedicationDateBounds = withContext(Dispatchers.IO) {
         dao.observeIntakeDateBounds().first()
     }
+
+    // 홈 상세 팝업에 표시할 시작과 남은 기간을 읽는다.
+    suspend fun getScheduleOverview(recordId: Long, today: String): MedicationScheduleOverview? =
+        withContext(Dispatchers.IO) { dao.getScheduleOverview(recordId, today) }
 
     // HistoryViewModel의 월 변경·날짜 갱신에서 호출한다. 월 시작일 이상, 다음 달 시작일 미만 범위에서 기준일 이하 날짜의 예정·완료 회차 수를 관찰한다.
     fun observeMonthlyIntakeSummaries(year: Int, month: Int, asOfDate: String): Flow<List<DailyIntakeSummary>> {

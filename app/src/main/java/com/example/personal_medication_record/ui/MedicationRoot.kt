@@ -65,6 +65,7 @@ fun MedicationRoot(
         onHistoryRecordSelected = { homeViewModel.openRecord(it.dateKey, it.id) },
         onHistoryDateSelected = homeViewModel::openHistoryDate,
         onTakenChanged = homeViewModel::setTaken,
+        loadMedicationScheduleDetails = homeViewModel::loadMedicationScheduleDetails,
         snackbarHostState = snackbar,
         historyUiState = history,
         onHistoryMonthChanged = historyViewModel::selectMonth,

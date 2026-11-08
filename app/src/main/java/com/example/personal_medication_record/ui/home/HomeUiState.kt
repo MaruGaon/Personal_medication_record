@@ -53,7 +53,14 @@ data class MedicationUiItem(
     val recordId: Long? = null,
     // 화면에 표시할 실제 복용 완료 시각
     val takenTimeLabel: String? = null,
+    // 길게 눌러 상세를 열었을 때 보여 주는 선택 회차의 구성 약
+    val detailItems: List<MedicationDetailItem> = emptyList(),
 )
+
+data class MedicationDetailItem(val name: String, val doseLabel: String)
+
+/** 상세 팝업에서 조회가 끝난 뒤 표시할 복용 시작일과 남은 기간. */
+data class MedicationScheduleDetails(val firstTakenDate: String, val remainingPeriod: String)
 
 /** 입력 결과. 요일은 ISO 값, 시간은 시·분으로 유지해 이후 ViewModel/DB에 전달한다. */
 data class MedicationForm(
