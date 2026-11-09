@@ -78,7 +78,7 @@ internal class EditMedicationViewModel @Inject constructor(
         mutableState.value = current.copy(isSaving = true, error = null)
         viewModelScope.launch {
             try {
-                repository.updateMedication(recordId, form.toRegistration())
+                repository.updateMedication(recordId, form.toRegistration(isEditing = true))
                 mutableState.value = mutableState.value.copy(isSaving = false, isSaved = true)
             } catch (cancelled: CancellationException) {
                 throw cancelled

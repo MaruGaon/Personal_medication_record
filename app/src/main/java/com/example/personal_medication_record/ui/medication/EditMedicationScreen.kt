@@ -26,6 +26,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.personal_medication_record.R
 import com.example.personal_medication_record.domain.medication.MedicationEditDetails
+import com.example.personal_medication_record.domain.medication.MedicationRegistration
 import com.example.personal_medication_record.ui.home.MedicationForm
 import java.math.BigDecimal
 import java.util.UUID
@@ -100,13 +101,13 @@ private fun EditMedicationForm(
     AddMedicationContent(draft, { if (!isSaving) draft = it }, onBack, onSave,
         modifier = modifier, isEditing = true, cameraEnabled = false,
         nameSuggestions = suggestions.state, onNameQueryChanged = suggestions.onQueryChanged,
-        isSaving = isSaving, saveError = error)
+        isSaving = isSaving, saveError = error,
+        isOngoingEdit = details.supplyDays == MedicationRegistration.ONGOING_SUPPLY_DAYS)
 }
 
 // Room에서 읽은 묶음의 요일·시간·개별 약을 수정 화면의 초기 입력값으로 바꾼다.
 private fun MedicationEditDetails.toEditorState() = AddMedicationUiState(
     representativeName = name,
-    supplyDays = supplyDays?.takeIf { it > 0 }?.toString().orEmpty(),
     weekdays = MedicationWeekday.entries.filter { it.isoDay in weekdays }.toSet(),
     times = times.mapIndexed { index, time ->
         MedicationTimeInput(index, MedicationTime(time.substring(0, 2).toInt(), time.substring(3, 5).toInt()))
@@ -123,7 +124,7 @@ private fun MedicationEditDetails.toEditorState() = AddMedicationUiState(
 private fun EditMedicationPreview() {
     // 편집 중이며 아직 저장되지 않은 복약 입력값
     var draft by remember { mutableStateOf(AddMedicationUiState(
-        representativeName = "아침약", supplyDays = "7", weekdays = MedicationWeekday.entries.toSet(),
+        representativeName = "아침약", weekdays = MedicationWeekday.entries.toSet(),
         medicines = listOf(MedicationNameInput(0, "비타민", "1", "정")))) }
     MaterialTheme {
         AddMedicationContent(draft, { draft = it }, {}, {}, isEditing = true, cameraEnabled = false)

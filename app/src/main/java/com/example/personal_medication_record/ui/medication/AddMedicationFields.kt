@@ -99,13 +99,14 @@ internal fun MedicationNameField(
     )
 }
 
-// 약 등록·수정에서 며칠 치인지 입력받고 일수와 회차 상한 안내를 표시한다.
+// 약 등록에서는 복용 일수, 수정에서는 추가할 복용 일수를 입력받는다.
 @Composable
 internal fun MedicationSupplyDaysField(
     value: String,
     onValueChange: (String) -> Unit,
     exceedsIntakeLimit: Boolean,
     modifier: Modifier = Modifier,
+    isEditing: Boolean = false,
 ) {
     val context = LocalContext.current
     val maxDays = MedicationRegistration.MAX_SUPPLY_DAYS
@@ -130,15 +131,20 @@ internal fun MedicationSupplyDaysField(
             }
         },
         singleLine = true,
-        label = { Text(stringResource(R.string.supply_days)) },
-        placeholder = { Text(stringResource(R.string.supply_days_hint), fontSize = 15.sp, color = Color(0xFF737B91)) },
+        label = { Text(stringResource(if (isEditing) R.string.edit_add_supply_days else R.string.supply_days)) },
+        placeholder = {
+            Text(stringResource(if (isEditing) R.string.edit_add_supply_days_hint else R.string.supply_days_hint),
+                fontSize = 15.sp, color = Color(0xFF737B91))
+        },
         suffix = { Text(stringResource(R.string.supply_days_suffix)) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         isError = error != null,
         supportingText = if (error != null) { { Text(error) } } else null,
         textStyle = TextStyle(fontSize = 16.sp, color = FormInk),
         modifier = modifier.fillMaxWidth().heightIn(min = 64.dp)
-            .localizedContentDescription(stringResource(R.string.supply_days_description)).testTag("medication_supply_days"),
+            .localizedContentDescription(stringResource(
+                if (isEditing) R.string.edit_add_supply_days else R.string.supply_days_description,
+            )).testTag("medication_supply_days"),
         shape = RoundedCornerShape(14.dp),
         colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = FormBlue, unfocusedBorderColor = FormBorder,
             focusedLabelColor = FormBlue, unfocusedLabelColor = Color(0xFF667085),

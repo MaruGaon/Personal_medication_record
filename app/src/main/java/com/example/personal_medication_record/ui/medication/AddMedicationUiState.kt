@@ -85,14 +85,19 @@ data class AddMedicationUiState(
     val supplyDaysValue: Int? get() = if (supplyDays.isBlank()) MedicationRegistration.ONGOING_SUPPLY_DAYS
         else supplyDays.toIntOrNull()?.takeIf { it in 1..MedicationRegistration.MAX_SUPPLY_DAYS }
     // 저장할 예정 회차 수가 허용 범위를 초과했는지 여부
-    val exceedsIntakeLimit: Boolean get() = supplyDaysValue?.let { days ->
+    val exceedsIntakeLimit: Boolean get() = exceedsIntakeLimit(isEditing = false)
+
+    fun exceedsIntakeLimit(isEditing: Boolean): Boolean = supplyDaysValue?.let { days ->
+        if (isEditing && days == MedicationRegistration.ONGOING_SUPPLY_DAYS) return false
         MedicationRegistration.plannedIntakeUpperBound(days, weekdays.size, times.size) > MedicationRegistration.MAX_INTAKE_COUNT
     } ?: false
     // 동일한 시·분에 중복 입력된 복약 시간이 있는지 여부
     val hasDuplicateTimes: Boolean get() = times.map { it.time }.distinct().size != times.size
     // 폼 필수값을 확인해 저장하거나 검색할 수 있는지 여부
-    val canSubmit: Boolean get() = representativeName.isNotBlank() && supplyDaysValue != null && weekdays.isNotEmpty() &&
-        times.isNotEmpty() && !hasDuplicateTimes && !exceedsIntakeLimit && medicines.isNotEmpty() &&
+    val canSubmit: Boolean get() = canSubmit(isEditing = false)
+
+    fun canSubmit(isEditing: Boolean): Boolean = representativeName.isNotBlank() && supplyDaysValue != null && weekdays.isNotEmpty() &&
+        times.isNotEmpty() && !hasDuplicateTimes && !exceedsIntakeLimit(isEditing) && medicines.isNotEmpty() &&
         medicines.all { it.name.isNotBlank() && it.hasValidDose && it.doseUnit in MedicationDoseUnits }
 
     // 약 추가·수정에서 요일 버튼을 누를 때 해당 요일을 선택하거나 해제한다.
@@ -186,8 +191,8 @@ data class AddMedicationUiState(
         if (medicines.size > 1) copy(medicines = medicines.filterNot { it.id == id }) else this
 
     // 저장 버튼을 눌렀을 때 초안을 정리해 Repository로 전달할 복약 입력 모델로 바꾼다.
-    fun toForm(): MedicationForm {
-        check(canSubmit)
+    fun toForm(isEditing: Boolean = false): MedicationForm {
+        check(canSubmit(isEditing))
         return MedicationForm(representativeName.trim(), weekdays.toSet(),
             times.map { it.time }.sortedBy { it.minutesOfDay },
             medicines.map { MedicationFormItem(it.name.trim(), it.doseAmount.toDouble(), it.doseUnit, it.catalogItemId) },

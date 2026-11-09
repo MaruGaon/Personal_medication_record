@@ -1,11 +1,11 @@
 package com.example.personal_medication_record.domain.medication
 
-/** 약 추가 화면에서 수집한 값을 저장 계층에 전달한다. UI/Room 타입에 의존하지 않는다. */
+/** 등록·수정 양식의 복약 설정을 저장 계층에 전달한다. */
 data class MedicationRegistration(
     // 현재 복약 항목 또는 제품의 이름
     val name: String,
-    // 처방받은 약이 며칠 치인지 나타내는 일수. 0은 종료 기간이 없는 복용이다.
-    val supplyDays: Int,
+    // 등록의 복용 일수 또는 수정의 추가 일수. 0은 반복 등록, null은 수정 시 기간 유지다.
+    val supplyDays: Int?,
     // 등록한 약의 복용 가능한 ISO 요일. Room 일정 생성에 사용한다.
     val weekdays: Set<Int>,
     // 복약 가능한 날에 반복할 HH:mm 목록. 복용 일수에 이 개수를 곱해 목표를 만든다.
@@ -15,18 +15,18 @@ data class MedicationRegistration(
 ) {
     init {
         require(name.isNotBlank())
-        require(supplyDays in ONGOING_SUPPLY_DAYS..MAX_SUPPLY_DAYS)
+        require(supplyDays == null || supplyDays in ONGOING_SUPPLY_DAYS..MAX_SUPPLY_DAYS)
         require(weekdays.isNotEmpty() && weekdays.all { it in 1..7 })
         require(times.isNotEmpty() && times.distinct().size == times.size)
         require(times.all { Regex("([01]\\d|2[0-3]):[0-5]\\d").matches(it) })
         require(items.isNotEmpty())
-        require(plannedIntakeUpperBound(supplyDays, weekdays.size, times.size) <= MAX_INTAKE_COUNT) {
+        require(supplyDays == null || plannedIntakeUpperBound(supplyDays, weekdays.size, times.size) <= MAX_INTAKE_COUNT) {
             "총 복용 횟수가 너무 큽니다."
         }
     }
 
-    /** 복용일 수 × 하루 복용 시간 수. 종료 기간이 없으면 총 목표를 두지 않는다. */
-    val totalIntakeCount: Int? get() = if (supplyDays == ONGOING_SUPPLY_DAYS) null else supplyDays * times.size
+    /** 입력 일수 × 하루 복용 시간 수. 반복 복용이나 기간 유지에는 별도 회차 수가 없다. */
+    val totalIntakeCount: Int? get() = supplyDays?.takeIf { it > ONGOING_SUPPLY_DAYS }?.times(times.size)
 
     companion object {
         // 복용 일수가 비어 있을 때 저장하는 반복 복용 표시

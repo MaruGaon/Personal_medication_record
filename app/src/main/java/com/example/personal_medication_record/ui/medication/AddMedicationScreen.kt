@@ -125,6 +125,7 @@ fun AddMedicationContent(
     isSaving: Boolean = false,
     saveError: String? = null,
     isEditing: Boolean = false,
+    isOngoingEdit: Boolean = false,
 ) {
     // 스캔 활성화
     val scanEnabled = cameraEnabled && !isEditing && !isSaving
@@ -239,11 +240,16 @@ fun AddMedicationContent(
                     description = stringResource(R.string.medication_display_name), icon = AddFormIconType.PENCIL,
                     modifier = Modifier.testTag("representative_name"),
                 )
-                MedicationSupplyDaysField(
-                    value = uiState.supplyDays,
-                    exceedsIntakeLimit = uiState.exceedsIntakeLimit,
-                    onValueChange = { onUiStateChanged(uiState.updateSupplyDays(it)) },
-                )
+                if (isOngoingEdit) {
+                    Text(stringResource(R.string.edit_ongoing_schedule), color = Color(0xFF647084), fontSize = 14.sp)
+                } else {
+                    MedicationSupplyDaysField(
+                        value = uiState.supplyDays,
+                        exceedsIntakeLimit = uiState.exceedsIntakeLimit(isEditing),
+                        onValueChange = { onUiStateChanged(uiState.updateSupplyDays(it)) },
+                        isEditing = isEditing,
+                    )
+                }
                 WeekdaySelector(uiState.weekdays, onToggle = { onUiStateChanged(uiState.toggleWeekday(it)) })
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     uiState.times.forEach { input ->
@@ -332,9 +338,9 @@ fun AddMedicationContent(
                     .testTag("medication_save_error"))
         }
         // 입력 유효성과 OCR·저장 진행 상태로 결정한 제출 버튼 활성 여부.
-        val enabled = uiState.canSubmit && recognitionStatus?.isBusy != true && !isSaving
+        val enabled = uiState.canSubmit(isEditing) && recognitionStatus?.isBusy != true && !isSaving
         Button(
-            onClick = { focus.clearFocus(); onAddMedication(uiState.toForm()) },
+            onClick = { focus.clearFocus(); onAddMedication(uiState.toForm(isEditing)) },
             enabled = enabled,
             modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp)
                 .fillMaxWidth().height(58.dp)

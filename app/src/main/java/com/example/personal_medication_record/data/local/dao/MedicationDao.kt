@@ -127,7 +127,7 @@ abstract class MedicationDao {
     open suspend fun registerMedication(registration: MedicationRegistration, createdAt: Long): Long {
         // 현재 처리하는 항목을 구분하는 식별자
         val id = insertGroup(MedicationGroupEntity(
-            name = registration.name.trim(), supplyDays = registration.supplyDays,
+            name = registration.name.trim(), supplyDays = requireNotNull(registration.supplyDays),
             totalIntakeCount = registration.totalIntakeCount, createdAt = createdAt, updatedAt = createdAt,
         ))
         insertGroupItems(registration.items.map { item ->
@@ -144,10 +144,11 @@ abstract class MedicationDao {
     @Query("""
         UPDATE medication_groups SET name = :name, supplyDays = :supplyDays,
             totalIntakeCount = :total, updatedAt = :now,
-            scheduleInitializedAt = CASE WHEN :total IS NULL THEN NULL ELSE :now END
+            scheduleInitializedAt = CASE WHEN :supplyDays = 0 THEN NULL
+                WHEN :supplyDays IS NULL THEN scheduleInitializedAt ELSE :now END
         WHERE id = :id AND deletedAt IS NULL
     """)
-    protected abstract suspend fun updateGroupForEdit(id: Long, name: String, supplyDays: Int, total: Int?, now: Long): Int
+    protected abstract suspend fun updateGroupForEdit(id: Long, name: String, supplyDays: Int?, total: Int?, now: Long): Int
 
     // 수정 트랜잭션에서 현재 구성약을 교체하기 전에 묶음 설정 행만 제거한다. 기존 회차의 구성약 스냅샷은 별도 테이블에 남는다.
     @Query("DELETE FROM medication_group_items WHERE groupId = :groupId")
@@ -164,10 +165,10 @@ abstract class MedicationDao {
     /**
      * 약 수정 저장에서 호출한다. 선택 회차의 현재 묶음 설정과 미래 미복용 예정만 교체한다.
      * 완료 회차와 이미 지난 미복용 회차는 당시 스냅샷을 보존한다. 오늘 이미 지난 미복용은 오늘 예정 수에 포함한다.
-     * 새 목표에서 완료와 오늘 보존한 예정 수를 뺀 만큼 미래 회차를 만든다. 제약을 위반하면 수정 전체가 롤백된다.
+     * 기존 목표에 추가 일수에 해당하는 회차를 더한다. 추가 일수가 없으면 기존 목표를 유지한다.
      *
      * @param recordId 홈에서 수정 대상으로 선택한 회차의 PK. 연결된 약 묶음을 찾는 데 사용한다.
-     * @param registration 수정 양식에서 제출한 새 복약 설정.
+     * @param registration 수정 양식의 복약 설정과 추가 일수.
      * @param now 이미 지난 회차와 다시 만들 예정 회차를 나누는 수정 시각(ms).
      */
     @Transaction
@@ -195,12 +196,37 @@ abstract class MedicationDao {
         val completed = kept.count { it.takenAt != null && it.cancelledAt == null }
         // 오늘 이미 시간이 지난 미복용도 그대로 남겨 기존 연장 계산과 맞춘다.
         val pendingToday = kept.count { it.scheduledDate == today && it.takenAt == null && it.cancelledAt == null }
-        // 기간 지정 약만 완료·보존 회차를 총 목표에서 차감한다.
-        val target = registration.totalIntakeCount
-        if (target != null && target < completed + pendingToday) {
-            throw MedicationEditException(R.string.edit_intake_count_too_small)
+        // DB의 최신 설정을 기준으로 더해 수정 화면을 열어 둔 사이의 기간 변경도 보존한다.
+        val isOngoing = source.group.supplyDays == MedicationRegistration.ONGOING_SUPPLY_DAYS
+        val additionalDays = registration.supplyDays ?: 0
+        if (isOngoing && additionalDays > 0) {
+            throw MedicationEditException(R.string.edit_ongoing_schedule)
         }
-        check(updateGroupForEdit(source.group.id, registration.name.trim(), registration.supplyDays,
+        val supplyDays = if (additionalDays > 0) {
+            Math.addExact(source.group.supplyDays ?: 0, additionalDays)
+        } else {
+            source.group.supplyDays
+        }
+        val target = if (additionalDays > 0) {
+            // 구버전에서 목표가 없으면 이미 완료하거나 예정된 회차도 새 목표에 포함한다.
+            val existing = source.group.totalIntakeCount ?: (completed + pendingToday + future.size)
+            Math.addExact(existing, requireNotNull(registration.totalIntakeCount))
+        } else {
+            source.group.totalIntakeCount
+        }
+        // 오늘 보존한 미복용과 완료를 제외한 뒤 이후 일정에 적용할 회차 수.
+        val remaining = target?.let { (it - completed - pendingToday).coerceAtLeast(0) } ?: future.size
+        val plannedCount = if (isOngoing) {
+            MedicationRegistration.plannedIntakeUpperBound(
+                MedicationRegistration.ONGOING_SUPPLY_DAYS, registration.weekdays.size, registration.times.size,
+            )
+        } else {
+            remaining
+        }
+        if (plannedCount > MedicationRegistration.MAX_INTAKE_COUNT) {
+            throw MedicationEditException(R.string.edit_intake_limit)
+        }
+        check(updateGroupForEdit(source.group.id, registration.name.trim(), supplyDays,
             target, now) == 1)
         deleteGroupItemsForEdit(source.group.id)
         deleteWeekdaysForEdit(source.group.id)
@@ -217,7 +243,7 @@ abstract class MedicationDao {
         }
         // 수정한 부모·구성약·요일·시각을 다시 읽은 결과. 새 회차를 만들 때 사용한다.
         val updated = requireNotNull(getGroupWithSchedule(source.group.id))
-        if (target == null) {
+        if (isOngoing) {
             reconcileOngoingSchedule(updated, registration.weekdays, registration.times, now, firstStart = now)
             return
         }
@@ -225,8 +251,6 @@ abstract class MedicationDao {
         val occupied = kept.map { "${it.scheduledDate}:${it.scheduledTime}" }.toHashSet()
         // 수정 전 설정으로 만들어 둔 이후 복약 일정
         val oldFuture = future.associateBy { "${it.scheduledDate}:${it.scheduledTime}" }
-        // 수정한 목표에서 완료와 오늘 이미 지나서 보존하는 미복용을 뺀 새 예정 수.
-        val remaining = target - completed - pendingToday
         MedicationSchedule.slotsFrom(registration.weekdays, registration.times, now)
             .filter { it.key !in occupied }.take(remaining).forEach { slot ->
                 insertScheduledRecord(updated.group, updated.items, slot.date, slot.time,
