@@ -517,18 +517,20 @@ abstract class MedicationDao {
 
     // 알림 완료 처리 직전에 회차가 눌린 날짜의 활성 미복용 대상인지 확인한다. 중복 알림 동작을 걸러내는 조건이다.
     @Query("""
-        SELECT EXISTS(SELECT 1 FROM intake_records AS r
+        SELECT r.* FROM intake_records AS r
         JOIN medication_groups AS g ON g.id = r.groupId AND g.deletedAt IS NULL
-        WHERE r.id = :id AND r.scheduledDate = :date AND r.takenAt IS NULL AND r.cancelledAt IS NULL)
+        WHERE r.id = :id AND r.scheduledDate = :date AND r.takenAt IS NULL AND r.cancelledAt IS NULL
     """)
-    protected abstract suspend fun isReminderPending(id: Long, date: String): Boolean
+    protected abstract suspend fun findPendingReminder(id: Long, date: String): IntakeRecordEntity?
 
     // 알림 수신기 또는 복구 Worker에서 호출한다. 아직 완료 가능한 회차일 때만 실제 탭 시각으로 반영한다.
     @Transaction
-    open suspend fun completeFromReminder(id: Long, tappedAt: Long) {
-        if (isReminderPending(id, MedicationSchedule.dateAt(tappedAt))) {
-            setTakenAndReconcile(id, true, tappedAt)
-        }
+    open suspend fun completeFromReminder(id: Long, tappedAt: Long, tappedDate: String, now: Long) {
+        val record = findPendingReminder(id, tappedDate) ?: return
+        // 완료 가능한 목표가 남지 않은 경우 동일 요청을 계속 재시도하지 않는다.
+        if (setTakenAt(id, tappedAt) == 0) return
+        // 복용 시각은 탭 당시 값이지만, 미복용 보충과 회수는 실제 처리일을 기준으로 한다.
+        getGroupWithSchedule(record.groupId)?.let { reconcileGroupSchedule(it, now) }
     }
 
     // 홈 날짜 줄과 날짜 직접 선택에 사용한다. 취소되지 않은 첫·마지막 회차 날짜를 집계하고 비어 있으면 두 값 모두 null이다.
@@ -566,7 +568,7 @@ abstract class MedicationDao {
         val source = requireNotNull(getGroupWithItems(groupId)) { "약 묶음을 찾을 수 없습니다." }
         require(source.group.deletedAt == null && source.items.isNotEmpty())
         source.items.forEach { DoseUnits.requireValidCount(it.doseAmount, it.doseUnit) }
-        check(requireNotNull(getGroupIntakeProgress(groupId)).remainingIntakeCount != 0) { "총 복용 횟수를 모두 완료했습니다." }
+        check(!requireNotNull(getGroupIntakeProgress(groupId)).isCompleted) { "총 복용 횟수를 모두 완료했습니다." }
         // DB에 저장된 복약 회차의 고유 ID
         val recordId = insertRecord(IntakeRecordEntity(
             groupId = groupId, groupNameSnapshot = source.group.name, scheduledDate = date, scheduledTime = time,

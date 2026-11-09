@@ -9,6 +9,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.await
 import androidx.work.workDataOf
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -26,23 +27,53 @@ internal interface MedicationScheduleDependencies {
 }
 
 class MedicationScheduleWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
-    // WorkManager가 일일 보충 또는 수신 실패 복구 시 현재 DB를 기준으로 일정과 알림을 다시 계산한다.
-    override suspend fun doWork(): Result = try {
-        // WorkManager 실행 중 복약 상태와 일정 갱신을 호출할 앱 전역 저장소.
-        val repository = EntryPointAccessors.fromApplication(applicationContext, MedicationScheduleDependencies::class.java)
-            .medicationRepository()
-        repository.reconcileSchedules(inputData.getBoolean(RestoreNotifications, false))
-        Result.success()
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (error: Exception) {
-        Log.e("MedicationSchedule", "Could not reconcile medication schedules", error)
-        Result.retry()
+    // WorkManager가 복용 완료를 재시도하거나 현재 DB 기준으로 일정과 알림을 갱신한다.
+    override suspend fun doWork(): Result {
+        // 완료 재시도 작업에만 회차 ID가 있다.
+        val recordId = inputData.getLong(CompletionRecordId, 0)
+        return try {
+            // WorkManager 실행 중 복약 상태와 일정 갱신을 호출할 앱 전역 저장소.
+            val repository = EntryPointAccessors.fromApplication(applicationContext, MedicationScheduleDependencies::class.java)
+                .medicationRepository()
+            if (recordId > 0) {
+                // 재시도에서도 사용자가 버튼을 누른 시각과 날짜를 그대로 기록한다.
+                val tappedAt = inputData.getLong(CompletionTappedAt, 0)
+                val tappedDate = inputData.getString(CompletionTappedDate) ?: return Result.failure()
+                if (tappedAt <= 0) return Result.failure()
+                repository.completeFromReminder(recordId, tappedAt, tappedDate, requestRefresh = true)
+            } else {
+                repository.reconcileSchedules(inputData.getBoolean(RestoreNotifications, false))
+            }
+            Result.success()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.e("MedicationSchedule", "Could not process medication background work", error)
+            Result.retry()
+        }
     }
 
     companion object {
         // 재부팅 복구에서 알림을 다시 표시할지 전달하는 입력 키
         private const val RestoreNotifications = "restore_notifications"
+        // 알림 완료 재시도에 필요한 회차 ID와 실제 탭 시각·날짜의 입력 키
+        private const val CompletionRecordId = "completion_record_id"
+        private const val CompletionTappedAt = "completion_tapped_at"
+        private const val CompletionTappedDate = "completion_tapped_date"
+
+        // 방송 처리를 마치기 전에 회차별 완료 재시도 요청이 WorkManager에 저장되도록 기다린다.
+        internal suspend fun enqueueReminderCompletion(context: Context, recordId: Long, tappedAt: Long, tappedDate: String) {
+            // 재실행에 필요한 원래 탭 정보를 작업과 함께 보관한다.
+            val request = OneTimeWorkRequestBuilder<MedicationScheduleWorker>()
+                .setInputData(workDataOf(
+                    CompletionRecordId to recordId,
+                    CompletionTappedAt to tappedAt,
+                    CompletionTappedDate to tappedDate,
+                )).build()
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                "medication-reminder-complete:$recordId", ExistingWorkPolicy.KEEP, request,
+            ).await()
+        }
 
         // 수신기나 스케줄러에서 갱신에 실패하면 고유 작업으로 현재 예약을 복구한다.
         internal fun enqueueRecovery(

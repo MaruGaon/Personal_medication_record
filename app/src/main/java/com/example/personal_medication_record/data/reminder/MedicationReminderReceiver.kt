@@ -7,6 +7,7 @@ import android.content.Intent
 import android.util.Log
 import com.example.personal_medication_record.data.local.MedicationRepository
 import com.example.personal_medication_record.data.local.MedicationScheduleWorker
+import com.example.personal_medication_record.domain.medication.MedicationSchedule
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
@@ -38,6 +39,8 @@ class MedicationReminderReceiver : BroadcastReceiver() {
         }
         // 알림에서 복용 완료를 누른 실제 시각(ms)
         val tappedAt = System.currentTimeMillis()
+        // 재시도가 자정이나 시간대 변경 뒤에 실행되어도 버튼을 누른 날짜를 사용한다.
+        val tappedDate = MedicationSchedule.dateAt(tappedAt)
         // 재부팅 뒤 당일 미복용 알림을 다시 보여 줄지 여부
         val restore = action == Intent.ACTION_BOOT_COMPLETED
         // 화면 수명과 분리해 사용하는 애플리케이션 컨텍스트
@@ -45,15 +48,28 @@ class MedicationReminderReceiver : BroadcastReceiver() {
         // 처리가 끝나면 완료해야 할 비동기 브로드캐스트 토큰
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
+            // 저장이 끝난 뒤 알림 갱신만 실패한 경우 완료 요청을 다시 보내지 않는다.
+            var completionHandled = recordId == null
             try {
                 withTimeout(8.seconds) {
-                    if (recordId != null) repository.completeFromReminder(recordId, tappedAt)
+                    if (recordId != null) {
+                        repository.completeFromReminder(recordId, tappedAt, tappedDate)
+                        completionHandled = true
+                    }
                     reminders.refresh(restoreNotifications = restore)
                 }
             } catch (error: Exception) {
-                Log.w("MedicationReminder", "Reminder handling failed; requesting schedule recovery", error)
-                // 저장이 이미 끝났을 수 있으므로 복용 버튼 요청을 백그라운드에서 재실행하지 않는다.
-                MedicationScheduleWorker.enqueueRecovery(app, restoreNotifications = restore)
+                if (recordId != null && !completionHandled) {
+                    Log.w("MedicationReminder", "Completion was interrupted; requesting a retry", error)
+                    try {
+                        MedicationScheduleWorker.enqueueReminderCompletion(app, recordId, tappedAt, tappedDate)
+                    } catch (enqueueError: Exception) {
+                        Log.e("MedicationReminder", "Could not enqueue reminder completion", enqueueError)
+                    }
+                } else {
+                    Log.w("MedicationReminder", "Reminder refresh failed; requesting schedule recovery", error)
+                    MedicationScheduleWorker.enqueueRecovery(app, restoreNotifications = restore)
+                }
             } finally {
                 pending.finish()
             }

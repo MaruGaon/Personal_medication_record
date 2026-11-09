@@ -79,9 +79,17 @@ class MedicationRepository @Inject constructor(
         dao.archiveMedicationFromRecord(recordId, deletedAt)
     }
 
-    // 알림 수신기가 버튼을 누른 시각을 실제 복용 시각으로 저장하고 수신 처리에서 직접 예약을 갱신한다.
-    internal suspend fun completeFromReminder(recordId: Long, tappedAt: Long) = withContext(Dispatchers.IO) {
-        reminders.withScheduleLock { dao.completeFromReminder(recordId, tappedAt) }
+    // 알림의 실제 탭 시각을 저장한다. 복구 작업의 알림 갱신은 별도로 요청해 완료 저장을 재시도하지 않게 한다.
+    internal suspend fun completeFromReminder(
+        recordId: Long,
+        tappedAt: Long,
+        tappedDate: String,
+        requestRefresh: Boolean = false,
+    ) = withContext(Dispatchers.IO) {
+        reminders.withScheduleLock {
+            dao.completeFromReminder(recordId, tappedAt, tappedDate, System.currentTimeMillis())
+            if (requestRefresh) reminders.requestRefresh()
+        }
     }
 
     // 앱 초기화 및 홈 범위 조회 전에 날짜가 지난 회차를 보충한다.
