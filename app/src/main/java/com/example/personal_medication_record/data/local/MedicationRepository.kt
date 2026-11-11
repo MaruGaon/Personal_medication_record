@@ -160,7 +160,7 @@ class MedicationRepository @Inject constructor(
         MedicationOccurrence(record.groupId, record.id, record.scheduledDate, record.scheduledTime,
             record.groupNameSnapshot, record.takenAt != null, source.items.sortedBy { it.id }.map {
                 MedicationOccurrenceItem(it.medicineNameSnapshot, it.doseAmountSnapshot, it.doseUnitSnapshot)
-            }, takenAt = record.takenAt)
+            }, takenAt = record.takenAt, isArchived = source.isArchived)
     }
 }
 

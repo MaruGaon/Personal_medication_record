@@ -26,8 +26,9 @@ class DefaultDrugPermitRepository @Inject constructor(
     override suspend fun findSelected(itemName: String, itemSeq: String): ApiResult<DrugPermitPage> {
         // 이름 검색 결과의 다음 페이지를 읽을 때마다 증가하는 번호
         var page = 1
-        while (true) {
-            when (val result = searchByName(itemName, page, numOfRows = 20)) {
+        // 흔한 이름이나 API·로컬 사전 불일치로 품목을 못 찾을 때 요청이 끝없이 이어지지 않도록 상한을 둔다.
+        while (page <= MAX_SELECTED_SCAN_PAGES) {
+            when (val result = searchByName(itemName, page, numOfRows = SELECTED_SCAN_ROWS)) {
                 is ApiResult.Success -> {
                     // 이름이 비슷해도 사용자가 고른 품목코드와 같은 결과만 연다.
                     val match = result.data.items.firstOrNull { it.itemSeq == itemSeq }
@@ -44,6 +45,8 @@ class DefaultDrugPermitRepository @Inject constructor(
                 else -> return result
             }
         }
+        // 탐색 상한까지 일치하는 품목코드를 찾지 못했다.
+        return ApiResult.NoContent
     }
 
     // 이름으로 허가정보 API를 검색한다. 키와 요청 값을 확인한 뒤 페이징 응답을 도메인 모델로 변환한다.
@@ -63,7 +66,7 @@ class DefaultDrugPermitRepository @Inject constructor(
             keys.getKey()?.trim()?.takeIf { it.isNotEmpty() }
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (error: Exception) {
+        } catch (_: Exception) {
             return@withContext ApiResult.Failure(ApiFailureReason.UNEXPECTED)
         } ?: return@withContext ApiResult.Failure(ApiFailureReason.MISSING_API_KEY)
 
@@ -74,6 +77,11 @@ class DefaultDrugPermitRepository @Inject constructor(
         }
     }
 }
+
+// 선택 품목을 찾기 위해 이름 검색 결과를 넘겨 볼 최대 페이지 수
+private const val MAX_SELECTED_SCAN_PAGES = 5
+// 선택 품목 탐색에서 한 페이지에 요청할 항목 수. 최대 100건까지 확인한다.
+private const val SELECTED_SCAN_ROWS = 20
 
 // 상세 API의 상태 코드와 본문을 검증하고 검색 결과 페이지를 만든다.
 private fun DrugPermitResponseDto.toResult(

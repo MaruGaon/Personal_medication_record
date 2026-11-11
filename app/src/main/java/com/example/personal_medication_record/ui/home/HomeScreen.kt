@@ -199,7 +199,7 @@ fun HomeScreen(
                 medication = medication,
                 onLongClick = { detailsId = medication.id },
                 onSwipeDelete = { deletingId = medication.id },
-                onTakenChanged = onTakenChanged?.takeIf { uiState.canChangeIntakeStatus }
+                onTakenChanged = onTakenChanged?.takeIf { uiState.canChangeIntakeStatus && !medication.isArchived }
                     ?.let { callback -> { taken: Boolean -> callback(medication, taken) } },
                 isChangingStatus = medication.recordId?.let { it in uiState.changingRecordIds } == true,
             )

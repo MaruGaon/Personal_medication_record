@@ -55,6 +55,8 @@ data class MedicationUiItem(
     val takenTimeLabel: String? = null,
     // 길게 눌러 상세를 열었을 때 보여 주는 선택 회차의 구성 약
     val detailItems: List<MedicationDetailItem> = emptyList(),
+    // 삭제한 약의 회차는 이력으로 표시하고 상태 변경은 막는다.
+    val isArchived: Boolean = false,
 )
 
 data class MedicationDetailItem(val name: String, val doseLabel: String)
