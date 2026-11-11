@@ -18,6 +18,8 @@ data class MedicationOccurrence(
     val items: List<MedicationOccurrenceItem>,
     // 실제 복용 완료 시각(ms). 미복용이면 null
     val takenAt: Long? = null,
+    // 회차가 속한 약 묶음의 삭제 여부
+    val isArchived: Boolean = false,
 ) {
     // 약 묶음 ID와 예정 날짜·시각을 조합한 회차 키
     val key: String get() = "$groupId:$date:$time"

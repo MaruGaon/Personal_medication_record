@@ -54,7 +54,15 @@ data class IntakeRecordWithItems(
     @Embedded val record: IntakeRecordEntity,
     // 부모 키로 읽은 구성약 행. 해당 관계의 설정 또는 회차 스냅샷을 담는다.
     @Relation(parentColumn = "id", entityColumn = "recordId") val items: List<IntakeRecordItemEntity>,
+    // 삭제된 묶음의 회차는 기록으로 표시하되 복용 상태를 바꿀 수 없다.
+    val isArchived: Boolean = false,
 )
+
+private const val INTAKE_WITH_ARCHIVE_STATUS_SQL = """
+    SELECT r.*, g.deletedAt IS NOT NULL AS isArchived
+    FROM intake_records AS r
+    JOIN medication_groups AS g ON g.id = r.groupId
+"""
 
 /** 날짜별 SQL 집계 결과다. Repository가 기록 화면에서 사용할 요약 모델로 변환한다. */
 data class DailyDoseCounts(/* 회차를 묶는 현지 예정 날짜 키 */ val date: String, /* 쿼리 범위의 활성 예정 회차 수 */ val scheduledDoses: Int, /* 실제 복용 시각이 저장된 회차 수 */ val takenDoses: Int)
@@ -484,16 +492,20 @@ abstract class MedicationDao {
 
     // 특정 날짜의 활성 회차와 스냅샷을 예정 시각 순으로 관찰한다. 홈의 기본 로딩은 별도 범위 쿼리를 사용한다.
     @Transaction
-    @Query("SELECT * FROM intake_records WHERE scheduledDate = :date AND cancelledAt IS NULL ORDER BY scheduledTime, id")
+    @Query("""
+        $INTAKE_WITH_ARCHIVE_STATUS_SQL
+        WHERE r.scheduledDate = :date AND r.cancelledAt IS NULL
+        ORDER BY r.scheduledTime, r.id
+    """)
     abstract fun observeIntakes(date: String): Flow<List<IntakeRecordWithItems>>
 
     /** 홈에 표시할 앞뒤 한 달을 한 번에 읽고, 범위 안의 DB 변경을 계속 관찰한다. */
     // 홈 범위 캐시용이다. 취소되지 않은 회차와 관련 스냅샷을 날짜·예정 시각 순으로 읽고 Room 변경을 관찰한다.
     @Transaction
     @Query("""
-        SELECT * FROM intake_records
-        WHERE scheduledDate >= :fromDate AND scheduledDate < :toDateExclusive AND cancelledAt IS NULL
-        ORDER BY scheduledDate, scheduledTime, id
+        $INTAKE_WITH_ARCHIVE_STATUS_SQL
+        WHERE r.scheduledDate >= :fromDate AND r.scheduledDate < :toDateExclusive AND r.cancelledAt IS NULL
+        ORDER BY r.scheduledDate, r.scheduledTime, r.id
     """)
     abstract fun observeIntakesInRange(fromDate: String, toDateExclusive: String): Flow<List<IntakeRecordWithItems>>
 
@@ -542,7 +554,7 @@ abstract class MedicationDao {
 
     // 약 수정·삭제 및 상태 전환에서 ID로 회차와 그 당시 구성약 스냅샷을 함께 읽는다.
     @Transaction
-    @Query("SELECT * FROM intake_records WHERE id = :id")
+    @Query("$INTAKE_WITH_ARCHIVE_STATUS_SQL WHERE r.id = :id")
     abstract suspend fun getIntake(id: Long): IntakeRecordWithItems?
 
     // 홈 상세를 열 때만 같은 약 묶음의 첫 완료 시각과 마지막 남은 예정일을 조회한다.
@@ -580,27 +592,30 @@ abstract class MedicationDao {
         return recordId
     }
 
-    /** 미복용은 횟수를 줄이지 않는다. 완료 취소는 항상 허용하며 목표 초과 체크는 SQL 안에서 처리한다. */
-    // setTakenAndReconcile이 완료 타임스탬프를 쓰거나 null로 지울 때 호출한다. 새 완료는 같은 묶음의 완료 합계가 목표를 넘지 않을 때만 저장한다.
+    /** 활성 묶음의 회차만 상태를 바꾸고 새 완료는 총 목표 이내에서 저장한다. */
     @Query("""
         UPDATE intake_records SET takenAt = :takenAt
         WHERE id = :id AND cancelledAt IS NULL
-          AND (:takenAt IS NULL OR takenAt IS NOT NULL OR EXISTS (
+          AND EXISTS (
               SELECT 1 FROM medication_groups AS g WHERE g.id = intake_records.groupId
-                AND (g.totalIntakeCount IS NULL OR g.totalIntakeCount > (
+                AND g.deletedAt IS NULL
+                AND (:takenAt IS NULL OR intake_records.takenAt IS NOT NULL
+                    OR g.totalIntakeCount IS NULL OR g.totalIntakeCount > (
                     SELECT COUNT(*) FROM intake_records AS completed
                     WHERE completed.groupId = g.id AND completed.takenAt IS NOT NULL AND completed.cancelledAt IS NULL
                 ))
-          ))
+          )
     """)
     abstract suspend fun setTakenAt(id: Long, takenAt: Long?): Int
 
     /** 당일 복용 상태와 연장 회차를 원자적으로 변경한다. */
-    // 홈 버튼과 알림 완료 동작에서 호출한다. 회차가 버튼을 누른 날짜의 취소되지 않은 건인지 검증한 뒤, 상태와 보충 일정을 함께 반영한다.
+    // 홈 버튼에서 활성 묶음의 당일 회차인지 검증하고 상태와 보충 일정을 함께 반영한다.
     @Transaction
     open suspend fun setTakenAndReconcile(id: Long, taken: Boolean, now: Long) {
-        // 회차 상태 또는 묶음 연결을 확인하기 위해 읽은 부모 회차 행.
-        val record = requireNotNull(getIntake(id)).record
+        // 복용 회차와 묶음의 삭제 상태.
+        val intake = requireNotNull(getIntake(id))
+        require(!intake.isArchived)
+        val record = intake.record
         require(record.cancelledAt == null)
         require(record.scheduledDate == MedicationSchedule.dateAt(now)) { "오늘 회차만 복용 상태를 바꿀 수 있습니다." }
         // 이전 화면 상태에서 같은 버튼 요청이 반복되어도 처음 완료 시각을 보존한다.
@@ -669,9 +684,9 @@ abstract class MedicationDao {
     // 기록 화면의 최근 목록에 사용한다. 실제 복용 완료 시각 내림차순으로 읽고 같은 시각이면 회차 ID가 큰 행을 먼저 보여 준다.
     @Transaction
     @Query("""
-        SELECT * FROM intake_records
-        WHERE cancelledAt IS NULL AND takenAt IS NOT NULL
-        ORDER BY takenAt DESC, id DESC
+        $INTAKE_WITH_ARCHIVE_STATUS_SQL
+        WHERE r.cancelledAt IS NULL AND r.takenAt IS NOT NULL
+        ORDER BY r.takenAt DESC, r.id DESC
         LIMIT :limit
     """)
     abstract fun observeRecentIntakes(limit: Int): Flow<List<IntakeRecordWithItems>>

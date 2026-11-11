@@ -406,7 +406,7 @@ private data class HomeRangeCache(
     fun contains(date: String): Boolean = loaded && date >= dates.first().item.dateKey && date <= dates.last().item.dateKey
 }
 
-// 복약 예정의 날짜 키끼리 비교해 시간대나 일광 절약 시간과 무관하게 남은 달력 일수를 구한다.
+// 오늘과 마지막 예정 날짜를 비교해 남은 달력 일수를 구한다.
 private fun Context.remainingPeriodLabel(today: String, lastDate: String): String {
     if (lastDate == today) return getString(R.string.home_details_period_today)
     val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply {
@@ -445,7 +445,7 @@ private fun MedicationOccurrence.toHomeItem(context: Context): MedicationUiItem 
     }
     return MedicationUiItem(key, name, parsedTime.displayLabel(context), dose, isTaken, recordId,
         takenTimeLabel = if (isTaken) intakeTimeLabel(context, takenAt, date) else null,
-        detailItems = detailItems)
+        detailItems = detailItems, isArchived = isArchived)
 }
 
 // 홈 선택과 날짜 범위 계산에서 사용할 현지 날짜 키를 만든다.
