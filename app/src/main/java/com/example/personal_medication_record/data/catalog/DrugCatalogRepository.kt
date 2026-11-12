@@ -31,7 +31,7 @@ import kotlinx.coroutines.withContext
 @Singleton
 class DrugCatalogRepository @Inject constructor(
     // 안드로이드 리소스와 시스템 서비스에 접근하는 컨텍스트
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
 ) : MedicationCatalogSearch, MedicationCandidateSearch, MedicationNameSearch {
     // 약품 사전이 동시에 여러 번 생성되지 않도록 하는 락
     private val buildLock = Mutex()
@@ -240,7 +240,23 @@ class DrugCatalogRepository @Inject constructor(
         }
         // AtomicFile의 이전 중단 상태를 복구한 뒤 SQLite로 연다.
         atomic.openRead().use { }
+        cleanObsoleteCatalogDatabases(folder, file.name)
         return CatalogSource(file, sourceHash)
+    }
+
+    // 새 카탈로그 복사본 외에 이전 버전이나 다른 해시로 생성된 카탈로그 DB 및 저널 파일들을 정리한다.
+    private fun cleanObsoleteCatalogDatabases(folder: File, currentFileName: String) {
+        try {
+            val obsoleteFiles = folder.listFiles { candidate ->
+                candidate.isFile && candidate.name.startsWith("drug_catalog_") &&
+                    !candidate.name.startsWith(currentFileName)
+            }.orEmpty()
+            for (obsolete in obsoleteFiles) {
+                obsolete.delete()
+            }
+        } catch (error: Exception) {
+            Log.w("MedicationScan", "Failed to clean obsolete catalog databases", error)
+        }
     }
 
     // 약품 이름과 성분 조회에서 카탈로그 파일을 읽기 전용으로 연다.

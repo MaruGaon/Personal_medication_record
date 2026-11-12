@@ -14,7 +14,7 @@ import javax.inject.Inject
 import kotlin.math.roundToInt
 
 /** Reads only the selected URI. Does not copy, modify, or delete the user's image. Call on IO. */
-class MedicationImageLoader @Inject constructor(@ApplicationContext private /* 안드로이드 리소스와 시스템 서비스에 접근하는 컨텍스트 */ val context: Context) {
+class MedicationImageLoader @Inject constructor(@param:ApplicationContext private /* 안드로이드 리소스와 시스템 서비스에 접근하는 컨텍스트 */ val context: Context) {
     // 갤러리에서 선택한 URI를 읽어 OCR에 사용할 회전 가능 이미지로 만든다.
     fun load(uri: Uri): CapturedMedicationImage {
         // 비트맵

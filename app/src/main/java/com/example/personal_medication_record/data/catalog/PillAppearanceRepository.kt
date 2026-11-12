@@ -38,7 +38,7 @@ private const val FormGroup = """
 @Singleton
 class PillAppearanceRepository @Inject constructor(
     // 안드로이드 리소스와 시스템 서비스에 접근하는 컨텍스트
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
     // 약품 약품 사전
     private val drugCatalog: DrugCatalogRepository,
 ) {
@@ -175,6 +175,22 @@ class PillAppearanceRepository @Inject constructor(
                 throw error
             }
         }
+        cleanObsoleteIdentificationDatabases(context.cacheDir, file.name)
         file
+    }
+
+    // 새 낱알 식별 복사본 외에 이전 앱 버전(updatedAt)으로 생성된 캐시 DB 및 보조 파일들을 정리한다.
+    private fun cleanObsoleteIdentificationDatabases(cacheDir: File, currentFileName: String) {
+        try {
+            val obsoleteFiles = cacheDir.listFiles { candidate ->
+                candidate.isFile && candidate.name.startsWith("pill_identification_") &&
+                    !candidate.name.startsWith(currentFileName)
+            }.orEmpty()
+            for (obsolete in obsoleteFiles) {
+                obsolete.delete()
+            }
+        } catch (error: Exception) {
+            Log.w("PillAppearanceSearch", "Failed to clean obsolete pill identification databases", error)
+        }
     }
 }

@@ -42,7 +42,7 @@ class HistoryViewModel @Inject constructor(
     // 저장된 상태
     private val savedState: SavedStateHandle,
     // 안드로이드 리소스와 시스템 서비스에 접근하는 컨텍스트
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
 ) : ViewModel() {
     // SavedStateHandle에 보존하는 연월 선택 키
     private val monthKey = savedState.getStateFlow("history_selected_month", HistoryMonth.current().key())

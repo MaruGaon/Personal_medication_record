@@ -34,7 +34,7 @@ internal class AddMedicationViewModel @Inject constructor(
     // 약 추가 양식을 Room 등록 트랜잭션에 전달하는 저장소.
     private val repository: MedicationRepository,
     // 안드로이드 리소스와 시스템 서비스에 접근하는 컨텍스트
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
 ) : ViewModel() {
     // 내부에서 갱신하며 읽기 전용 상태로 공개하는 값
     private val mutableState = MutableStateFlow(MedicationSaveUiState())
