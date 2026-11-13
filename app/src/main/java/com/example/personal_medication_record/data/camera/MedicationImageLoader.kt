@@ -8,6 +8,7 @@ import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
+import androidx.core.graphics.scale
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
 import javax.inject.Inject
@@ -34,9 +35,9 @@ class MedicationImageLoader @Inject constructor(@param:ApplicationContext privat
             // OCR이 처리할 수 있는 최대 길이에 맞춘 축소 비율.
             val ratio = minOf(1f, MAX_EDGE.toFloat() / maxOf(decoded.width, decoded.height))
             // 허용된 범위로 제한한 값
-            val bounded = if (ratio < 1f) Bitmap.createScaledBitmap(decoded,
+            val bounded = if (ratio < 1f) decoded.scale(
                 (decoded.width * ratio).roundToInt().coerceAtLeast(1),
-                (decoded.height * ratio).roundToInt().coerceAtLeast(1), true) else decoded
+                (decoded.height * ratio).roundToInt().coerceAtLeast(1), filter = true) else decoded
             bitmap = bounded
             if (bounded !== decoded) decoded.recycle()
             return RotatableBitmapMedicationImage(bounded)

@@ -10,6 +10,7 @@ import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.locks.ReentrantLock
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
@@ -43,6 +44,8 @@ class PillIdentificationPhotoLoader @Inject constructor(
     private val loadLocks = List(16) { Mutex() }
     // 이미지 디스크 캐시를 정리할 시점을 세는 쓰기 횟수
     private val diskWrites = AtomicInteger()
+    // 디스크 캐시 정리가 동시에 중복 실행되지 않도록 직렬화하는 락
+    private val trimLock = ReentrantLock()
 
     // 특징 검색 결과의 약 사진 또는 마크를 불러온다. 메모리와 디스크 캐시를 우선 사용한다.
     suspend fun load(url: String): Bitmap? {
@@ -62,9 +65,13 @@ class PillIdentificationPhotoLoader @Inject constructor(
                 // 파일
                 val file = File(thumbnailDirectory, "$filename.png")
                 // 메모리 또는 디스크에서 이미 준비되어 재사용할 썸네일.
-                val cached = if (file.isFile) BitmapFactory.decodeFile(file.path) else null
-                if (cached != null) {
+                val cached = if (file.isFile) {
                     file.setLastModified(System.currentTimeMillis())
+                    BitmapFactory.decodeFile(file.path)
+                } else {
+                    null
+                }
+                if (cached != null) {
                     cache.put(key, cached)
                     return@withContext cached
                 }
@@ -134,16 +141,25 @@ class PillIdentificationPhotoLoader @Inject constructor(
 
     // 특징 검색 썸네일 캐시가 지정 용량을 넘으면 오래된 파일을 정리한다.
     private fun trimThumbnailCache() {
-        // 용량 제한을 위해 오래된 항목부터 정리할 썸네일 파일 목록.
-        val files = thumbnailDirectory.listFiles { file -> file.extension == "png" }.orEmpty()
-        // 다운로드 응답에서 읽은 낱알 사진의 바이트 데이터.
-        var bytes = files.sumOf { it.length() }
-        // 이 반복에서 처리하는 파일
-        for (file in files.sortedBy { it.lastModified() }) {
-            if (bytes <= 48L * 1024 * 1024) break
-            // 이미지 응답이나 썸네일 파일에 적용할 데이터 크기.
-            val size = file.length()
-            if (file.delete()) bytes -= size
+        if (!trimLock.tryLock()) return
+        try {
+            // 용량 제한을 위해 오래된 항목부터 정리할 썸네일 파일 목록.
+            val files = thumbnailDirectory.listFiles { file -> file.extension == "png" }.orEmpty()
+            // 다운로드 응답에서 읽은 낱알 사진의 바이트 데이터.
+            var bytes = files.sumOf { it.length() }
+            if (bytes <= 48L * 1024 * 1024) return
+            // 방금 읽었거나 저장한 파일이 정리 대상에 포함되지 않도록 유예 기준 시각을 둔다.
+            val cutoff = System.currentTimeMillis() - 5_000L
+            // 이 반복에서 처리하는 파일
+            for (file in files.sortedBy { it.lastModified() }) {
+                if (bytes <= 48L * 1024 * 1024) break
+                if (file.lastModified() >= cutoff) continue
+                // 이미지 응답이나 썸네일 파일에 적용할 데이터 크기.
+                val size = file.length()
+                if (file.delete()) bytes -= size
+            }
+        } finally {
+            trimLock.unlock()
         }
     }
 

@@ -207,8 +207,9 @@ class MedicationReminderScheduler @Inject constructor(
             scheduleWake(ActionRefresh, nextWake, exact = true)
             scheduleWake(ActionNextDay, nextDayWake, exact = true)
             // 반복 기간의 마지막 복용일이 지나도 다음 기간을 만들 때까지 자정 갱신을 유지한다.
+            // Doze 모드에서 자정 보충·연장과 런처 아이콘 복구가 수 시간 지연되지 않도록 AllowWhileIdle 경로로 예약한다.
             val needsMidnight = pendingRecords.isNotEmpty() || nextDay != null || dao.hasActiveOngoingSchedules()
-            scheduleWake(ActionMidnight, midnight.takeIf { needsMidnight }, exact = false)
+            scheduleWake(ActionMidnight, midnight.takeIf { needsMidnight }, exact = true)
             preferences.edit {
                 if (needsReconcile) putString(ReconciledDate, today)
                 for (tag in obsoleteTags) {

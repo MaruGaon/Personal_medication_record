@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
+import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -66,7 +67,7 @@ class HistoryViewModel @Inject constructor(
                 // 현지 날짜와 다음 자정까지의 대기 시간을 계산하는 현재 시각.
                 val now = System.currentTimeMillis()
                 emit(MedicationSchedule.dateAt(now))
-                delay((MedicationSchedule.nextMidnightAfter(now) - now).coerceAtLeast(1))
+                delay((MedicationSchedule.nextMidnightAfter(now) - now).coerceAtLeast(1).milliseconds)
             }
         }
     }.distinctUntilChanged().shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
