@@ -96,9 +96,15 @@ data class AddMedicationUiState(
     // 폼 필수값을 확인해 저장하거나 검색할 수 있는지 여부
     val canSubmit: Boolean get() = canSubmit(isEditing = false)
 
-    fun canSubmit(isEditing: Boolean): Boolean = representativeName.isNotBlank() && supplyDaysValue != null && weekdays.isNotEmpty() &&
-        times.isNotEmpty() && !hasDuplicateTimes && !exceedsIntakeLimit(isEditing) && medicines.isNotEmpty() &&
-        medicines.all { it.name.isNotBlank() && it.hasValidDose && it.doseUnit in MedicationDoseUnits }
+    fun canSubmit(isEditing: Boolean): Boolean {
+        val submittedMedicines = medicinesForSubmission(isEditing)
+        return representativeName.isNotBlank() && supplyDaysValue != null && weekdays.isNotEmpty() &&
+            times.isNotEmpty() && !hasDuplicateTimes && !exceedsIntakeLimit(isEditing) && submittedMedicines.isNotEmpty() &&
+            submittedMedicines.all { it.name.isNotBlank() && it.hasValidDose && it.doseUnit in MedicationDoseUnits }
+    }
+
+    private fun medicinesForSubmission(isEditing: Boolean): List<MedicationNameInput> =
+        if (isEditing) medicines else medicines.filter { it.name.isNotBlank() }
 
     // 약 추가·수정에서 요일 버튼을 누를 때 해당 요일을 선택하거나 해제한다.
     fun toggleWeekday(day: MedicationWeekday): AddMedicationUiState =
@@ -195,7 +201,9 @@ data class AddMedicationUiState(
         check(canSubmit(isEditing))
         return MedicationForm(representativeName.trim(), weekdays.toSet(),
             times.map { it.time }.sortedBy { it.minutesOfDay },
-            medicines.map { MedicationFormItem(it.name.trim(), it.doseAmount.toDouble(), it.doseUnit, it.catalogItemId) },
+            medicinesForSubmission(isEditing).map {
+                MedicationFormItem(it.name.trim(), it.doseAmount.toDouble(), it.doseUnit, it.catalogItemId)
+            },
             supplyDays = requireNotNull(supplyDaysValue))
     }
 }
