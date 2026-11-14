@@ -107,9 +107,14 @@ internal fun MedicationSupplyDaysField(
     exceedsIntakeLimit: Boolean,
     modifier: Modifier = Modifier,
     isEditing: Boolean = false,
+    existingSupplyDays: Int? = null,
 ) {
     val context = LocalContext.current
-    val maxDays = MedicationRegistration.MAX_SUPPLY_DAYS
+    val maxDays = if (isEditing && existingSupplyDays != null) {
+        (MedicationRegistration.MAX_SUPPLY_DAYS - existingSupplyDays).coerceAtLeast(0)
+    } else {
+        MedicationRegistration.MAX_SUPPLY_DAYS
+    }
     // 일수나 예정 회차 수가 허용 범위를 벗어났을 때 표시할 안내
     val error = when {
         value.isNotEmpty() && (value.toIntOrNull() ?: 0) !in 1..maxDays ->

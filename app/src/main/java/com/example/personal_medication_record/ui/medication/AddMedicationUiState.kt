@@ -87,19 +87,52 @@ data class AddMedicationUiState(
     // 저장할 예정 회차 수가 허용 범위를 초과했는지 여부
     val exceedsIntakeLimit: Boolean get() = exceedsIntakeLimit(isEditing = false)
 
-    fun exceedsIntakeLimit(isEditing: Boolean): Boolean = supplyDaysValue?.let { days ->
-        if (isEditing && days == MedicationRegistration.ONGOING_SUPPLY_DAYS) return false
-        MedicationRegistration.plannedIntakeUpperBound(days, weekdays.size, times.size) > MedicationRegistration.MAX_INTAKE_COUNT
-    } ?: false
+    fun exceedsIntakeLimit(
+        isEditing: Boolean,
+        isOngoingEdit: Boolean = false,
+        existingRemainingCount: Int = 0,
+    ): Boolean {
+        if (isEditing && isOngoingEdit) {
+            return MedicationRegistration.plannedIntakeUpperBound(
+                MedicationRegistration.ONGOING_SUPPLY_DAYS, weekdays.size, times.size,
+            ) > MedicationRegistration.MAX_INTAKE_COUNT
+        }
+        val days = supplyDaysValue ?: return false
+        if (isEditing && days == MedicationRegistration.ONGOING_SUPPLY_DAYS) {
+            return existingRemainingCount > MedicationRegistration.MAX_INTAKE_COUNT
+        }
+        val planned = MedicationRegistration.plannedIntakeUpperBound(days, weekdays.size, times.size)
+        return (if (isEditing) existingRemainingCount + planned else planned) > MedicationRegistration.MAX_INTAKE_COUNT
+    }
+
+    // 기간 지정 약 수정 시 기존 복용 일수와 추가 일수의 합이 최대 허용 일수를 넘는지 확인한다.
+    fun exceedsSupplyDaysLimit(
+        isEditing: Boolean,
+        isOngoingEdit: Boolean = false,
+        existingSupplyDays: Int? = null,
+    ): Boolean {
+        if (!isEditing || isOngoingEdit) return false
+        val addedDays = supplyDaysValue ?: return false
+        if (addedDays == MedicationRegistration.ONGOING_SUPPLY_DAYS) return false
+        return (existingSupplyDays ?: 0) + addedDays > MedicationRegistration.MAX_SUPPLY_DAYS
+    }
     // 동일한 시·분에 중복 입력된 복약 시간이 있는지 여부
     val hasDuplicateTimes: Boolean get() = times.map { it.time }.distinct().size != times.size
     // 폼 필수값을 확인해 저장하거나 검색할 수 있는지 여부
     val canSubmit: Boolean get() = canSubmit(isEditing = false)
 
-    fun canSubmit(isEditing: Boolean): Boolean {
+    fun canSubmit(
+        isEditing: Boolean,
+        isOngoingEdit: Boolean = false,
+        existingRemainingCount: Int = 0,
+        existingSupplyDays: Int? = null,
+    ): Boolean {
         val submittedMedicines = medicinesForSubmission(isEditing)
         return representativeName.isNotBlank() && supplyDaysValue != null && weekdays.isNotEmpty() &&
-            times.isNotEmpty() && !hasDuplicateTimes && !exceedsIntakeLimit(isEditing) && submittedMedicines.isNotEmpty() &&
+            times.isNotEmpty() && !hasDuplicateTimes &&
+            !exceedsIntakeLimit(isEditing, isOngoingEdit, existingRemainingCount) &&
+            !exceedsSupplyDaysLimit(isEditing, isOngoingEdit, existingSupplyDays) &&
+            submittedMedicines.isNotEmpty() &&
             submittedMedicines.all { it.name.isNotBlank() && it.hasValidDose && it.doseUnit in MedicationDoseUnits }
     }
 

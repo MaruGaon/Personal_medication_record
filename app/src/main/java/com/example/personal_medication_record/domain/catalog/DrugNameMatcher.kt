@@ -134,9 +134,12 @@ class DrugNameMatcher private constructor(
                 if (before?.isLetterOrDigit() == true || after?.isLetterOrDigit() == true || after == '%') return@scan
                 // 약품명 일치 범위 바로 뒤에 있는 문자
                 val next = compact.text.getOrNull(end)
-                if (next?.isDigit() == true || next == '%') return@scan
+                // 원문에서 공백 없이 바로 숫자가 이어지는 경우(위 after 검사)와 숫자-숫자 연결만 차단하고,
+                // 공백 뒤에 나오는 복용량·횟수('1정', '1일 3회')는 허용한다.
+                if (next == '%') return@scan
+                if (next?.isDigit() == true && compact.text[end - 1].isDigit()) return@scan
                 if ((next == '.' || next == '/') && compact.text.getOrNull(end + 1)?.isDigit() == true) return@scan
-                if (compact.text[end - 1].isDigit() && next?.isLetter() == true) return@scan
+                if (compact.text[end - 1].isDigit() && next?.isLetter() == true && after?.isWhitespace() != true) return@scan
                 // 5를 0.5의 일부로, 10mg을 10mg/5mL 전체로 잘못 확정하지 않는다.
                 if (compact.text[start].isDigit() && (before == '.' || before == '/') &&
                     line.getOrNull(originalStart - 2)?.isDigit() == true) return@scan
@@ -196,11 +199,14 @@ class DrugNameMatcher private constructor(
                 }
             }
             if (exactMatches.medicines.isEmpty() && exactMatches.ambiguousNames.isEmpty()) {
-                // 현재 선택하거나 적용할 수 있는 설정
-                val options = candidateIndex.find(line)
+                // 처방전 줄 뒤에 복용량·횟수가 붙은 경우 핵심 제품명 부분으로 먼저 유사 검색을 시도한다.
+                val trimmedLine = OcrDrugNameFilter.stripTrailingDosage(line)
+                val options = candidateIndex.find(trimmedLine).ifEmpty {
+                    if (trimmedLine != line) candidateIndex.find(line) else emptyList()
+                }
                 if (options.isNotEmpty()) {
                     // 약 이름 비교를 위해 정규화한 검색 키
-                    val key = DrugNameText.searchKey(line)
+                    val key = DrugNameText.searchKey(trimmedLine.ifBlank { line })
                     groups.putIfAbsent(key, MedicationCandidateGroup(key, line.trim(), options, false))
                 }
             }

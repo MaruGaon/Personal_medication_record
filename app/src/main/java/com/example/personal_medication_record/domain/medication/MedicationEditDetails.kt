@@ -12,4 +12,6 @@ data class MedicationEditDetails(
     val times: List<String>,
     // 수정 화면을 채울 현재 구성약 이름·용량·품목코드 목록.
     val medicines: List<MedicationRegistrationItem>,
+    // 기간 지정 약 수정 시 UI의 최대 회차 검증을 DAO와 맞추기 위한 기존 남은 회차 수.
+    val remainingIntakeCount: Int = 0,
 )

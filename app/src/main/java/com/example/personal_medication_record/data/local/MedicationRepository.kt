@@ -53,11 +53,27 @@ class MedicationRepository @Inject constructor(
         // 약 묶음과 하위 복약 설정을 함께 조회한 원본 데이터
         val source = dao.getGroupWithSchedule(record.groupId) ?: throw MedicationEditException(R.string.edit_group_missing)
         if (source.group.deletedAt != null) throw MedicationEditException(R.string.edit_group_deleted)
+        // 수정 시 기존 남은 회차를 UI에서도 동일하게 검증하기 위해 현재 이후 예정 회차 수를 계산한다.
+        val now = System.currentTimeMillis()
+        val today = com.example.personal_medication_record.domain.medication.MedicationSchedule.dateAt(now)
+        val format = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).apply { isLenient = false }
+        val records = dao.getGroupRecords(source.group.id)
+        val futureCount = records.count {
+            it.takenAt == null && it.cancelledAt == null &&
+                requireNotNull(format.parse("${it.scheduledDate} ${it.scheduledTime}")).time >= now
+        }
+        val completed = records.count { it.takenAt != null && it.cancelledAt == null }
+        val pendingToday = records.count {
+            it.scheduledDate == today && it.takenAt == null && it.cancelledAt == null &&
+                requireNotNull(format.parse("${it.scheduledDate} ${it.scheduledTime}")).time < now
+        }
+        val remainingIntakeCount = source.group.totalIntakeCount?.let { (it - completed - pendingToday).coerceAtLeast(0) } ?: futureCount
         MedicationEditDetails(source.group.name, source.group.supplyDays,
             source.weekdays.map { it.isoDay }.toSet(), source.times.map { it.time }.sorted(),
             source.items.sortedBy { it.id }.map {
                 MedicationRegistrationItem(it.medicineName, it.doseAmount, it.doseUnit, it.catalogItemId)
-            })
+            },
+            remainingIntakeCount = remainingIntakeCount)
     }
 
     // EditMedicationViewModel의 저장 요청을 DAO에 전달한다. 트랜잭션이 성공하면 변경된 일정으로 알림을 갱신한다.

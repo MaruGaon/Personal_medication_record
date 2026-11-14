@@ -16,26 +16,42 @@ object OcrDrugNameFilter {
         "연고", "크림", "겔", "로션", "패취", "패치", "플라스타",
         "주사액", "주", "좌제", "질정", "흡입액", "구강용해필름", "트로키",
     )
-    // 제형은 이름 끝이나 함량/괄호 앞에 있어야 한다. 단어 중간의 '정' 등은 제외한다.
-    private val formEnding = Regex(
-        forms.sortedByDescending { it.length }.joinToString("|", "(?:", ")") { Regex.escape(it) } +
-            "(?=$|[0-9(])",
-    )
+    // 제형은 이름 끝이나 함량·구분자·공백 앞에 있어야 한다. 단어 중간의 '정' 등은 제외한다.
+    private val formBoundary = "(?=$|[\\s0-9(\\[/,·.\\-])"
+    private val formPattern = forms.sortedByDescending { it.length }.joinToString("|", "(?:", ")") { Regex.escape(it) }
+    private val formEnding = Regex(formPattern + formBoundary)
+    private val singleCharForms = setOf("정", "산", "환", "액", "주")
 
     // OCR 줄에 제품명 뒤에 쓰이는 제형 표현이 있는지 판정한다.
-    fun hasDosageForm(line: String): Boolean {
+    fun hasDosageForm(line: String): Boolean = matchedFormEnd(line) != null
+
+    // 처방전 한 줄에서 제형까지만 남겨 뒤쪽 복용 안내가 유사 검색을 방해하지 않게 한다.
+    fun stripTrailingDosage(line: String): String {
+        val label = DrugNameText.label(line)
+        val visible = ellipsis.find(label)?.let { label.substring(0, it.range.first) } ?: label
+        val end = matchedFormEnd(line) ?: return visible.trim()
+        return visible.substring(0, end).trim()
+    }
+
+    private fun matchedFormEnd(line: String): Int? {
         // 제형 검사를 위해 줄에서 잘라 낸 제품명 부분.
         val label = DrugNameText.label(line)
         // 제형을 확인할 OCR 줄의 표시 문자열.
         val visible = ellipsis.find(label)?.let { label.substring(0, it.range.first) } ?: label
-        // 현재 항목을 표시하거나 조회할 때 사용하는 이름
-        val name = whitespace.replace(visible, "").trimEnd { it in ".,;:!?)]}。" }
-        return formEnding.findAll(name).any { match ->
+        val trimmed = visible.trimEnd { it in ".,;:!?)]}。" }
+        return formEnding.findAll(trimmed).firstNotNullOfOrNull { match ->
             // 제형 앞에서 제품명 본문이 있는지 확인할 문자열.
-            val prefix = name.substring(0, match.range.first)
-            // 괄호 안 설명이나 '1정', 단독 '캡슐'은 제품명으로 취급하지 않는다.
-            prefix.count { it == '(' } == prefix.count { it == ')' } &&
+            val rawPrefix = trimmed.substring(0, match.range.first)
+            val prefix = whitespace.replace(rawPrefix, "")
+            val form = match.value
+            val prevChar = rawPrefix.lastOrNull()
+            // 단음절 제형('정', '주' 등)은 숫자·공백 뒤 단독 사용('1정', '1주')을 제외하고 2글자 이상 이름 뒤에만 인정한다.
+            val validSingleForm = form !in singleCharForms ||
+                (prevChar != null && !prevChar.isDigit() && !prevChar.isWhitespace() && prefix.count { it.isLetter() } >= 2)
+            val valid = validSingleForm &&
+                prefix.count { it == '(' } == prefix.count { it == ')' } &&
                 prefix.any { it.isLetter() }
+            if (valid) match.range.last + 1 else null
         }
     }
 

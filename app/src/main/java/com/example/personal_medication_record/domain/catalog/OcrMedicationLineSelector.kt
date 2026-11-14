@@ -36,8 +36,11 @@ object OcrMedicationLineSelector {
         }
     }
 
-    // OCR 줄이 약 이름의 제형을 가진 제목 줄인지 판단한다.
-    private fun isTitle(line: OcrLine) = !explanations.containsMatchIn(line.text) && OcrDrugNameFilter.hasDosageForm(line.text)
+    // OCR 줄이 약 이름의 제형을 가진 제목 줄인지 판단한다. 설명 키워드 앞에 제품명이 있으면 허용한다.
+    private fun isTitle(line: OcrLine): Boolean {
+        val beforeExplanation = explanations.find(line.text)?.let { line.text.substring(0, it.range.first) } ?: line.text
+        return beforeExplanation.isNotBlank() && OcrDrugNameFilter.hasDosageForm(beforeExplanation)
+    }
 
     // 정상 인식한 약 이름 줄을 기준으로 위치와 크기가 비슷한 줄을 보정 후보로 판단한다.
     private fun sameColumnAndSize(anchorLine: OcrLine, candidateLine: OcrLine): Boolean {

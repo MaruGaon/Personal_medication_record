@@ -54,6 +54,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.personal_medication_record.R
+import com.example.personal_medication_record.domain.medication.MedicationRegistration
 import com.example.personal_medication_record.ui.home.MedicationForm
 import com.example.personal_medication_record.ui.localizedContentDescription
 import kotlin.math.roundToInt
@@ -126,6 +127,8 @@ fun AddMedicationContent(
     saveError: String? = null,
     isEditing: Boolean = false,
     isOngoingEdit: Boolean = false,
+    existingRemainingCount: Int = 0,
+    existingSupplyDays: Int? = null,
 ) {
     // 스캔 활성화
     val scanEnabled = cameraEnabled && !isEditing && !isSaving
@@ -240,14 +243,23 @@ fun AddMedicationContent(
                     description = stringResource(R.string.medication_display_name), icon = AddFormIconType.PENCIL,
                     modifier = Modifier.testTag("representative_name"),
                 )
+                val intakeLimitExceeded = uiState.exceedsIntakeLimit(isEditing, isOngoingEdit, existingRemainingCount)
                 if (isOngoingEdit) {
                     Text(stringResource(R.string.edit_ongoing_schedule), color = Color(0xFF647084), fontSize = 14.sp)
+                    if (intakeLimitExceeded) {
+                        Text(
+                            stringResource(R.string.supply_intake_limit, MedicationRegistration.MAX_INTAKE_COUNT),
+                            color = MaterialTheme.colorScheme.error,
+                            fontSize = 13.sp,
+                        )
+                    }
                 } else {
                     MedicationSupplyDaysField(
                         value = uiState.supplyDays,
-                        exceedsIntakeLimit = uiState.exceedsIntakeLimit(isEditing),
+                        exceedsIntakeLimit = intakeLimitExceeded,
                         onValueChange = { onUiStateChanged(uiState.updateSupplyDays(it)) },
                         isEditing = isEditing,
+                        existingSupplyDays = existingSupplyDays,
                     )
                 }
                 WeekdaySelector(uiState.weekdays, onToggle = { onUiStateChanged(uiState.toggleWeekday(it)) })
@@ -338,7 +350,8 @@ fun AddMedicationContent(
                     .testTag("medication_save_error"))
         }
         // 입력 유효성과 OCR·저장 진행 상태로 결정한 제출 버튼 활성 여부.
-        val enabled = uiState.canSubmit(isEditing) && recognitionStatus?.isBusy != true && !isSaving
+        val enabled = uiState.canSubmit(isEditing, isOngoingEdit, existingRemainingCount, existingSupplyDays) &&
+            recognitionStatus?.isBusy != true && !isSaving
         Button(
             onClick = { focus.clearFocus(); onAddMedication(uiState.toForm(isEditing)) },
             enabled = enabled,

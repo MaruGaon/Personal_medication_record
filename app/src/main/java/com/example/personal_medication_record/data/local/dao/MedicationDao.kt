@@ -215,6 +215,9 @@ abstract class MedicationDao {
         } else {
             source.group.supplyDays
         }
+        if (!isOngoing && supplyDays != null && supplyDays > MedicationRegistration.MAX_SUPPLY_DAYS) {
+            throw MedicationEditException(R.string.edit_intake_limit)
+        }
         val target = if (additionalDays > 0) {
             // 구버전에서 목표가 없으면 이미 완료하거나 예정된 회차도 새 목표에 포함한다.
             val existing = source.group.totalIntakeCount ?: (completed + pendingToday + future.size)
@@ -307,7 +310,7 @@ abstract class MedicationDao {
 
     // 편집과 보충 과정에서 그룹의 완료·미복용·취소 내역을 모두 읽는다. 마지막 예정일과 이미 점유한 슬롯을 계산하는 데 사용한다.
     @Query("SELECT * FROM intake_records WHERE groupId = :groupId ORDER BY scheduledDate, scheduledTime, id")
-    protected abstract suspend fun getGroupRecords(groupId: Long): List<IntakeRecordEntity>
+    abstract suspend fun getGroupRecords(groupId: Long): List<IntakeRecordEntity>
 
     // 기간 지정 약의 최초 생성 시각 또는 반복 복용의 다음 기간 시작일을 저장해 중복 생성을 막는다.
     @Query("UPDATE medication_groups SET scheduleInitializedAt = :initializedAt WHERE id = :groupId")

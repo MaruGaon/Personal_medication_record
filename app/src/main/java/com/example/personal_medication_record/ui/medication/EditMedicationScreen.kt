@@ -102,7 +102,9 @@ private fun EditMedicationForm(
         modifier = modifier, isEditing = true, cameraEnabled = false,
         nameSuggestions = suggestions.state, onNameQueryChanged = suggestions.onQueryChanged,
         isSaving = isSaving, saveError = error,
-        isOngoingEdit = details.supplyDays == MedicationRegistration.ONGOING_SUPPLY_DAYS)
+        isOngoingEdit = details.supplyDays == MedicationRegistration.ONGOING_SUPPLY_DAYS,
+        existingRemainingCount = details.remainingIntakeCount,
+        existingSupplyDays = details.supplyDays)
 }
 
 // Room에서 읽은 묶음의 요일·시간·개별 약을 수정 화면의 초기 입력값으로 바꾼다.
