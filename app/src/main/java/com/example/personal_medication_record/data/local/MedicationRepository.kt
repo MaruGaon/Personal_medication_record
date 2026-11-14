@@ -79,7 +79,7 @@ class MedicationRepository @Inject constructor(
         dao.archiveMedicationFromRecord(recordId, deletedAt)
     }
 
-    // 알림의 실제 탭 시각을 저장한다. 복구 작업의 알림 갱신은 별도로 요청해 완료 저장을 재시도하지 않게 한다.
+    // 알림의 실제 탭 시각을 저장한다. 필요한 경우 시스템 알림·알람·아이콘 갱신이 끝날 때까지 기다린다.
     internal suspend fun completeFromReminder(
         recordId: Long,
         tappedAt: Long,
@@ -88,8 +88,9 @@ class MedicationRepository @Inject constructor(
     ) = withContext(Dispatchers.IO) {
         reminders.withScheduleLock {
             dao.completeFromReminder(recordId, tappedAt, tappedDate, System.currentTimeMillis())
-            if (requestRefresh) reminders.requestRefresh()
         }
+        // refresh()도 같은 refreshLock을 사용하므로 락을 해제한 뒤 동기적으로 완료까지 대기한다.
+        if (requestRefresh) reminders.refresh()
     }
 
     // 앱 초기화 및 홈 범위 조회 전에 날짜가 지난 회차를 보충한다.

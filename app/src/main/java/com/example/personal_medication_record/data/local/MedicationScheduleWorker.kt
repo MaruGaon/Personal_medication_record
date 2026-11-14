@@ -40,6 +40,7 @@ class MedicationScheduleWorker(context: Context, parameters: WorkerParameters) :
                 val tappedAt = inputData.getLong(CompletionTappedAt, 0)
                 val tappedDate = inputData.getString(CompletionTappedDate) ?: return Result.failure()
                 if (tappedAt <= 0) return Result.failure()
+                // DB 완료 반영 후 시스템 알림 제거·알람 재예약·아이콘 갱신이 끝난 뒤 Result.success()를 반환한다.
                 repository.completeFromReminder(recordId, tappedAt, tappedDate, requestRefresh = true)
             } else {
                 repository.reconcileSchedules(inputData.getBoolean(RestoreNotifications, false))
