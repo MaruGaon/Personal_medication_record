@@ -23,6 +23,8 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,7 +58,7 @@ import com.example.personal_medication_record.ui.home.MedicationUiItem
 internal fun MedicationCard(
     medication: MedicationUiItem,
     onLongClick: () -> Unit,
-    onSwipeDelete: () -> Unit,
+    onSwipeDelete: (() -> Unit)?,
     modifier: Modifier = Modifier,
     onTakenChanged: ((Boolean) -> Unit)? = null,
     isChangingStatus: Boolean = false,
@@ -67,10 +69,12 @@ internal fun MedicationCard(
     val statusBackground = if (medication.isTaken) Color(0xFFDFF7EA) else Color(0xFFFFE9EA)
     // 접근성 메뉴의 약 삭제 버튼에 제공할 설명
     val deleteActionLabel = stringResource(R.string.delete_medication)
+    // 최신 삭제 콜백을 유지해 rememberSaveable 기반 스와이프 상태가 오래된 람다를 잡지 않도록 한다.
+    val currentOnSwipeDelete by rememberUpdatedState(onSwipeDelete)
     // 스와이프 상태
     val swipeState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
-            if (value == SwipeToDismissBoxValue.StartToEnd) onSwipeDelete()
+            if (value == SwipeToDismissBoxValue.StartToEnd) currentOnSwipeDelete?.invoke()
             // 확인 팝업만 열고 카드는 원위치로 되돌린다. 실제 삭제는 확인 후 실행한다.
             false
         },
@@ -79,9 +83,11 @@ internal fun MedicationCard(
     SwipeToDismissBox(
         state = swipeState,
         modifier = modifier.fillMaxWidth().semantics {
-            customActions = listOf(CustomAccessibilityAction(deleteActionLabel) { onSwipeDelete(); true })
+            currentOnSwipeDelete?.let { delete ->
+                customActions = listOf(CustomAccessibilityAction(deleteActionLabel) { delete(); true })
+            }
         },
-        enableDismissFromStartToEnd = true,
+        enableDismissFromStartToEnd = onSwipeDelete != null,
         enableDismissFromEndToStart = false,
         backgroundContent = {
             Box(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp)).background(Color(0xFFFFE9EA))

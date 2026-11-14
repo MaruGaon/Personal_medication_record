@@ -106,9 +106,12 @@ fun HomeScreen(
         // 헤더/날짜 줄과 선택 날짜 안내 다음부터 약 카드가 시작한다.
         val firstMedication = 2 + (if (uiState.dateNotice != null) 1 else 0) +
             (if (reminderPermissionNotice != null) 1 else 0)
-        withFrameNanos { }
-        listState.animateScrollToItem(if (medicationIndex >= 0) firstMedication + medicationIndex else 0)
-        onRecordScrollRequestHandled(request)
+        try {
+            withFrameNanos { }
+            listState.animateScrollToItem(if (medicationIndex >= 0) firstMedication + medicationIndex else 0)
+        } finally {
+            onRecordScrollRequestHandled(request)
+        }
     }
 
     // 상단/날짜도 일반 item이므로 아래로 스크롤하면 사라지고 맨 위로 돌아오면 다시 보인다.
@@ -198,7 +201,7 @@ fun HomeScreen(
             MedicationCard(
                 medication = medication,
                 onLongClick = { detailsId = medication.id },
-                onSwipeDelete = { deletingId = medication.id },
+                onSwipeDelete = if (medication.isArchived) null else ({ deletingId = medication.id }),
                 onTakenChanged = onTakenChanged?.takeIf { uiState.canChangeIntakeStatus && !medication.isArchived }
                     ?.let { callback -> { taken: Boolean -> callback(medication, taken) } },
                 isChangingStatus = medication.recordId?.let { it in uiState.changingRecordIds } == true,
@@ -240,8 +243,10 @@ fun HomeScreen(
             isLoading = schedule == null && recordId != null && loadMedicationScheduleDetails != null,
             onDismiss = { detailsId = null },
             onEdit = {
-                detailsId = null
-                onEditMedication(medication)
+                if (!medication.isArchived) {
+                    detailsId = null
+                    onEditMedication(medication)
+                }
             },
         )
     }

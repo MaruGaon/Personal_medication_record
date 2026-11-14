@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,6 +79,18 @@ fun DateSelector(
     val listState = rememberLazyListState(
         initialFirstVisibleItemIndex = initialSelectedIndex,
     )
+    // 첫 약 등록·삭제 등으로 날짜 줄의 시작 경계가 바뀌었을 때 저장된 옛 인덱스 복원으로 선택 날짜가 이탈하지 않도록 추적한다.
+    var savedStartKey by rememberSaveable { mutableStateOf(dates.firstOrNull()?.dateKey) }
+    LaunchedEffect(dates, selectedDateKey) {
+        val startKey = dates.firstOrNull()?.dateKey
+        if (savedStartKey != startKey) {
+            savedStartKey = startKey
+            if (scrollRequest == null) {
+                val targetIndex = dates.indexOfFirst { it.dateKey == selectedDateKey }
+                if (targetIndex >= 0) listState.scrollToItem(targetIndex)
+            }
+        }
+    }
     // 처리된 이벤트를 상위 호출부에 알리는 콜백
     val onHandled by rememberUpdatedState(onScrollRequestHandled)
     LaunchedEffect(scrollRequest, dates) {
@@ -86,8 +99,11 @@ fun DateSelector(
         // 스크롤 요청 날짜가 LazyRow에서 차지하는 위치.
         val index = dates.indexOfFirst { it.dateKey == request.dateKey }
         if (index < 0) return@LaunchedEffect
-        listState.animateScrollToItem(index)
-        onHandled(request)
+        try {
+            listState.animateScrollToItem(index)
+        } finally {
+            onHandled(request)
+        }
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {

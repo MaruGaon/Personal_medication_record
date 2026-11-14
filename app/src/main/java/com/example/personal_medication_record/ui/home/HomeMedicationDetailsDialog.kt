@@ -180,7 +180,7 @@ private fun HomeMedicationDetailsCard(
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
                     Text(stringResource(R.string.close))
                 }
-                Button(onClick = onEdit, shape = sectionShape,
+                Button(onClick = onEdit, enabled = !medication.isArchived, shape = sectionShape,
                     colors = ButtonDefaults.buttonColors(containerColor = accentInk, contentColor = colors.surface),
                     modifier = Modifier.weight(1.4f).heightIn(min = 48.dp)) {
                     Text(stringResource(R.string.home_details_edit))

@@ -183,6 +183,12 @@ class HomeViewModel @Inject constructor(
                     date.dateKey in shiftDays(today, -2)..today -> date.dateKey
                     bounds.firstDate != null && date.dateKey < bounds.firstDate -> bounds.firstDate
                     bounds.lastDate != null && date.dateKey > bounds.lastDate -> bounds.lastDate
+                    bounds.firstDate == null && bounds.lastDate == null -> {
+                        // 빈 DB에서 수만 개 날짜 리스트가 생성되지 않도록 기본 탐색 범위를 전후 1개월로 제한한다.
+                        val emptyMin = shiftMonth(today, -1)
+                        val emptyMax = shiftDays(today, 30)
+                        date.dateKey.coerceIn(emptyMin, emptyMax)
+                    }
                     else -> date.dateKey
                 }
                 // 달력에서 고른 날짜가 DB 범위를 벗어난 경우 표시할 안내
@@ -471,9 +477,15 @@ private fun Context.visibleHomeDates(location: HomeDateNavigation, bounds: Medic
     val last = bounds.lastDate ?: after
     // 기본 과거 범위는 DB 첫 기록까지, 미래는 최소 오늘부터 30일 뒤까지 표시한다.
     // DB 일정이 더 멀리 있으면 마지막 일정일까지 늘린다. 약 목록 캐시는 별도로 유지한다.
-    val start = minOf(location.anchor, if (location.custom) maxOf(first, before) else first)
+    val rawStart = minOf(location.anchor, if (location.custom) maxOf(first, before) else first)
     // 날짜 줄에 표시할 마지막 날짜 키.
-    val end = maxOf(location.anchor, last, after)
+    val end = if (bounds.lastDate == null && location.custom) {
+        maxOf(shiftDays(location.anchor, 30), after)
+    } else {
+        maxOf(location.anchor, last, after)
+    }
+    // SavedStateHandle 복원 등으로 기준일이 과도하게 멀어져도 날짜 줄 생성량이 폭발하지 않도록 상한을 둔다.
+    val start = maxOf(rawStart, shiftDays(end, -1095))
     // 캐시 조회 또는 날짜 줄 구성에 사용한 표시용 날짜 항목들.
     val days = homeDatesBetween(start, end)
     // 오늘과 그 이전 2일은 DB 기록 유무와 이동한 범위에 관계없이 남긴다.
