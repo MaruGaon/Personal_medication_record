@@ -201,7 +201,7 @@ fun HomeScreen(
             MedicationCard(
                 medication = medication,
                 onLongClick = { detailsId = medication.id },
-                onSwipeDelete = if (medication.isArchived) null else ({ deletingId = medication.id }),
+                onSwipeDelete = if (uiState.canModifyMedications && !medication.isArchived) ({ deletingId = medication.id }) else null,
                 onTakenChanged = onTakenChanged?.takeIf { uiState.canChangeIntakeStatus && !medication.isArchived }
                     ?.let { callback -> { taken: Boolean -> callback(medication, taken) } },
                 isChangingStatus = medication.recordId?.let { it in uiState.changingRecordIds } == true,
@@ -237,13 +237,15 @@ fun HomeScreen(
                 value = loadMedicationScheduleDetails(recordId)
             }
         }
+        val canModify = uiState.canModifyMedications && !medication.isArchived
         HomeMedicationDetailsDialog(
             medication = medication,
             schedule = schedule,
             isLoading = schedule == null && recordId != null && loadMedicationScheduleDetails != null,
+            canEdit = canModify,
             onDismiss = { detailsId = null },
             onEdit = {
-                if (!medication.isArchived) {
+                if (canModify) {
                     detailsId = null
                     onEditMedication(medication)
                 }
@@ -251,7 +253,7 @@ fun HomeScreen(
         )
     }
 
-    uiState.medications.firstOrNull { it.id == deletingId }?.let { medication ->
+    uiState.medications.firstOrNull { it.id == deletingId }?.takeIf { uiState.canModifyMedications && !it.isArchived }?.let { medication ->
         // 직접 선택한 당일 미복용 회차도 삭제할지 여부
         val deleteSelectedDose = uiState.canChangeIntakeStatus && !medication.isTaken
         AlertDialog(

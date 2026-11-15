@@ -71,6 +71,18 @@ internal fun MedicationCard(
     val deleteActionLabel = stringResource(R.string.delete_medication)
     // 최신 삭제 콜백을 유지해 rememberSaveable 기반 스와이프 상태가 오래된 람다를 잡지 않도록 한다.
     val currentOnSwipeDelete by rememberUpdatedState(onSwipeDelete)
+    if (onSwipeDelete == null) {
+        MedicationCardSurface(
+            medication = medication,
+            statusColor = statusColor,
+            statusBackground = statusBackground,
+            onLongClick = onLongClick,
+            onTakenChanged = onTakenChanged,
+            isChangingStatus = isChangingStatus,
+            modifier = modifier,
+        )
+        return
+    }
     // 스와이프 상태
     val swipeState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
@@ -87,7 +99,7 @@ internal fun MedicationCard(
                 customActions = listOf(CustomAccessibilityAction(deleteActionLabel) { delete(); true })
             }
         },
-        enableDismissFromStartToEnd = onSwipeDelete != null,
+        enableDismissFromStartToEnd = true,
         enableDismissFromEndToStart = false,
         backgroundContent = {
             Box(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp)).background(Color(0xFFFFE9EA))
@@ -96,8 +108,30 @@ internal fun MedicationCard(
             }
         },
     ) {
+        MedicationCardSurface(
+            medication = medication,
+            statusColor = statusColor,
+            statusBackground = statusBackground,
+            onLongClick = onLongClick,
+            onTakenChanged = onTakenChanged,
+            isChangingStatus = isChangingStatus,
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun MedicationCardSurface(
+    medication: MedicationUiItem,
+    statusColor: Color,
+    statusBackground: Color,
+    onLongClick: () -> Unit,
+    onTakenChanged: ((Boolean) -> Unit)?,
+    isChangingStatus: Boolean,
+    modifier: Modifier = Modifier,
+) {
         Surface(
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+            modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
                 .combinedClickable(
                     enabled = !isChangingStatus,
                     role = Role.Button,
@@ -172,7 +206,6 @@ internal fun MedicationCard(
             }
         }
     }
-}
 
 // 홈 목록 마지막에서 약 등록 화면을 여는 추가 버튼을 그린다.
 @OptIn(ExperimentalFoundationApi::class)

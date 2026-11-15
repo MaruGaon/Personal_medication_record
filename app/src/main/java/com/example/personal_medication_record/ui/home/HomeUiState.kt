@@ -29,6 +29,8 @@ data class HomeUiState(
     val recordScrollRequest: HomeRecordScrollRequest? = null,
     // 선택 날짜가 오늘이어서 복용 상태를 바꿀 수 있는지 여부
     val canChangeIntakeStatus: Boolean = false,
+    // 선택 날짜가 오늘 이후여서 약 일정을 수정·삭제할 수 있는지 여부
+    val canModifyMedications: Boolean = false,
     // 복용 상태 저장 중이라 버튼을 잠시 비활성화할 회차 ID.
     val changingRecordIds: Set<Long> = emptySet(),
     // 선택한 날짜와 별개로 날짜 줄에서 오늘을 표시하는 기기 현지 날짜.

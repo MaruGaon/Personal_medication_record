@@ -148,6 +148,7 @@ class HomeViewModel @Inject constructor(
             dateScrollRequest = selection?.takeIf { it.date == date }?.scrollRequest,
             recordScrollRequest = selection?.takeIf { it.date == date }?.recordScrollRequest,
             canChangeIntakeStatus = date == today,
+            canModifyMedications = date >= today,
             todayDateKey = today,
         )
     }.combine(changingRecords) { ui, changing ->
@@ -367,6 +368,10 @@ class HomeViewModel @Inject constructor(
         if (!deletingRecords.add(recordId)) return
         // 확인 버튼을 누른 시각을 고정해 코루틴/DB 대기 시간과 무관하게 적용한다.
         val deletedAt = System.currentTimeMillis()
+        if (selectedDate.value < MedicationSchedule.dateAt(deletedAt)) {
+            deletingRecords.remove(recordId)
+            return
+        }
         viewModelScope.launch {
             try {
                 // 진행 중인 상태 변경 뒤에 삭제를 처리해 확인 이벤트를 놓치지 않는다.

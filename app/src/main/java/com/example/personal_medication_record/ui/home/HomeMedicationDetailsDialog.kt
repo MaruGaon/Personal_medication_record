@@ -42,13 +42,14 @@ internal fun HomeMedicationDetailsDialog(
     isLoading: Boolean,
     onDismiss: () -> Unit,
     onEdit: () -> Unit,
+    canEdit: Boolean = !medication.isArchived,
 ) {
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Box(Modifier.padding(horizontal = 20.dp, vertical = 24.dp)) {
-            HomeMedicationDetailsCard(medication, schedule, isLoading, onDismiss, onEdit)
+            HomeMedicationDetailsCard(medication, schedule, isLoading, canEdit, onDismiss, onEdit)
         }
     }
 }
@@ -59,6 +60,7 @@ private fun HomeMedicationDetailsCard(
     medication: MedicationUiItem,
     schedule: MedicationScheduleDetails?,
     isLoading: Boolean,
+    canEdit: Boolean,
     onDismiss: () -> Unit,
     onEdit: () -> Unit,
 ) {
@@ -180,7 +182,7 @@ private fun HomeMedicationDetailsCard(
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
                     Text(stringResource(R.string.close))
                 }
-                Button(onClick = onEdit, enabled = !medication.isArchived, shape = sectionShape,
+                Button(onClick = onEdit, enabled = canEdit, shape = sectionShape,
                     colors = ButtonDefaults.buttonColors(containerColor = accentInk, contentColor = colors.surface),
                     modifier = Modifier.weight(1.4f).heightIn(min = 48.dp)) {
                     Text(stringResource(R.string.home_details_edit))
@@ -202,6 +204,7 @@ private fun HomeMedicationDetailsDialogPreview() {
             ),
             schedule = MedicationScheduleDetails("2026년 11월 3일 (화)", "5일 · 2026년 11월 13일 (금)까지"),
             isLoading = false,
+            canEdit = true,
             onDismiss = {},
             onEdit = {},
         )
