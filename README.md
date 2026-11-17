@@ -88,14 +88,3 @@ DRUG_PERMIT_API_KEY=여기에_인증키_입력
 # 단위 테스트 실행
 ./gradlew testDebugUnitTest
 ```
-
----
-
-## 관련 문서
-
-- [앱 구조 (코드 파일 기준)](docs/app-architecture.md)
-- [복약 데이터베이스 구조](docs/medication-db.md)
-- [의약품 허가 상세정보 API 연동](docs/drug-permit-api.md)
-- [카메라 · 이미지 OCR 흐름](docs/medication-ocr-flow.md)
-- [네트워크 구성](docs/network.md)
-- [검색 UI 가이드](docs/search-ui.md)
