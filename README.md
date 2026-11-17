@@ -68,6 +68,36 @@ app/src/main/java/com/example/personal_medication_record/
 
 ---
 
+## 데이터베이스 구조
+
+개인 복약 기록은 Room DB(`medication.db`, 스키마 버전 `4`)에 저장되며, 모든 외래키는 `ON DELETE RESTRICT`로 설정되어 약을 삭제(보관 처리)하더라도 과거 복약 이력과 당시 구성약 스냅샷이 보존됩니다.
+
+![약한칸 데이터베이스 구조도](images/db-schema.png)
+
+---
+
+## 화면별 앱 진행도
+
+하단 내비게이션(`FloatingBottomNavigationBar`)을 통해 **홈 · 기록 · 검색** 탭을 전환하며, 각 화면의 주요 진행 흐름은 다음과 같습니다.
+
+### 1. 홈 (`Home`)
+
+![홈 화면 앱 진행도](images/flow-home.png)
+
+### 2. 기록 (`History`)
+
+![기록 화면 앱 진행도](images/flow-history.png)
+
+### 3. 검색 (`Search`)
+
+![검색 화면 앱 진행도](images/flow-search.png)
+
+### 4. 약 추가 (`Add Medication · 직접 입력 & OCR`)
+
+![약 추가 진행도](images/flow-ocr-add.png)
+
+---
+
 ## 시작하기
 
 ### 1. API 인증키 설정
