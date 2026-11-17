@@ -43,7 +43,6 @@
 | **Network** | Retrofit `2.11.0`, OkHttp `4.12.0`, Gson |
 | **Camera & OCR** | CameraX `1.6.2`, ML Kit Text Recognition Korean `16.0.1` |
 | **Build / SDK** | AGP `9.3.2`, `minSdk 24`, `compileSdk 37`, `targetSdk 37` |
-| **Testing** | JUnit 4, Robolectric `4.17`, Compose UI Test, Espresso |
 
 ---
 
