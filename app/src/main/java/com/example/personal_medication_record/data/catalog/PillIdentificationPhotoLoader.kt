@@ -92,24 +92,26 @@ class PillIdentificationPhotoLoader @Inject constructor(
             call.enqueue(object : Callback {
                 // 이미지 다운로드의 실패를 로더의 비동기 결과로 전달한다.
                 override fun onFailure(call: Call, e: IOException) {
-                    continuation.resume(null)
+                    if (continuation.isActive) continuation.resume(null)
                 }
 
                 // HTTP 응답을 확인하고 사진 디코딩에 사용할 데이터를 전달한다.
                 override fun onResponse(call: Call, response: Response) {
                     // 비트맵
-                    val bitmap = try {
-                        response.use {
+                    var bitmap: Bitmap? = null
+                    try {
+                        bitmap = response.use {
                             if (!it.isSuccessful || !continuation.isActive) null
                             else it.body?.source()?.let { source ->
                                 if (source.request(4L * 1024 * 1024 + 1)) null
                                 else decodeThumbnail(source.readByteArray())
                             }
                         }
-                    } catch (_: IOException) {
-                        null
+                    } catch (_: Throwable) {
+                        bitmap = null
+                    } finally {
+                        if (continuation.isActive) continuation.resume(bitmap)
                     }
-                    continuation.resume(bitmap)
                 }
             })
         }
@@ -132,8 +134,9 @@ class PillIdentificationPhotoLoader @Inject constructor(
                 return
             }
             atomic.finishWrite(stream)
-        } catch (_: IOException) {
+        } catch (error: Throwable) {
             atomic.failWrite(stream)
+            if (error is Error && error !is OutOfMemoryError) throw error
             return
         }
         if (diskWrites.incrementAndGet() % 16 == 0) trimThumbnailCache()
