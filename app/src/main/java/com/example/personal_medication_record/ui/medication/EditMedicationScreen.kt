@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,6 +42,10 @@ internal fun EditMedicationScreen(
 ) {
     // 세션 식별자
     val sessionId = rememberSaveable(recordId) { UUID.randomUUID().toString() }
+    // 프로세스 재생성 직후 DB 로딩(details == null) 프레임에서도 편집 중이던 초안이 유실되지 않도록 분기 바깥에 보관한다.
+    var draft by rememberSaveable(sessionId, stateSaver = NullableAddMedicationUiStateSaver) {
+        mutableStateOf(null)
+    }
     // 약 수정에 사용할 기존 정보 조회와 저장을 관리한다.
     val model: EditMedicationViewModel = hiltViewModel()
     // 수정 ViewModel의 로딩·조회 결과·저장 상태. 현재 폼 세션 ID와 대조한다.
@@ -62,7 +67,9 @@ internal fun EditMedicationScreen(
     // 조회된 약품 상세 정보 또는 복약 설정
     val details = state.details
     if (details != null) {
-        EditMedicationForm(sessionId, details, state.isSaving, state.error, leave,
+        // 복원된 편집 초안이 있으면 그대로 유지하고, 아직 수정 전이면 DB에서 읽은 설정으로 초기 폼을 구성한다.
+        val activeDraft = draft ?: remember(sessionId, details) { details.toEditorState() }
+        EditMedicationForm(activeDraft, { if (!state.isSaving) draft = it }, details, state.isSaving, state.error, leave,
             { model.save(sessionId, recordId, it) }, modifier)
     } else {
         Column(modifier.fillMaxSize().padding(24.dp),
@@ -84,7 +91,8 @@ internal fun EditMedicationScreen(
 // 현재 약 설정으로 복원한 수정 초안과 자동완성을 약 추가 공용 양식에 연결한다.
 @Composable
 private fun EditMedicationForm(
-    sessionId: String,
+    draft: AddMedicationUiState,
+    onDraftChange: (AddMedicationUiState) -> Unit,
     details: MedicationEditDetails,
     isSaving: Boolean,
     error: String?,
@@ -92,13 +100,9 @@ private fun EditMedicationForm(
     onSave: (MedicationForm) -> Unit,
     modifier: Modifier,
 ) {
-    // 편집 중이며 아직 저장되지 않은 복약 입력값
-    var draft by rememberSaveable(sessionId, stateSaver = AddMedicationUiStateSaver) {
-        mutableStateOf(details.toEditorState())
-    }
     // 현재 입력어와 일치하는 자동완성 후보 및 조회 상태
     val suggestions = rememberMedicationNameSuggestions()
-    AddMedicationContent(draft, { if (!isSaving) draft = it }, onBack, onSave,
+    AddMedicationContent(draft, onDraftChange, onBack, onSave,
         modifier = modifier, isEditing = true, cameraEnabled = false,
         nameSuggestions = suggestions.state, onNameQueryChanged = suggestions.onQueryChanged,
         isSaving = isSaving, saveError = error,
@@ -106,6 +110,12 @@ private fun EditMedicationForm(
         existingRemainingCount = details.remainingIntakeCount,
         existingSupplyDays = details.supplyDays)
 }
+
+// 로딩 전(null) 상태와 사용자가 수정 중인 초안을 함께 Bundle에 저장·복원하는 Saver.
+private val NullableAddMedicationUiStateSaver: Saver<AddMedicationUiState?, Any> = Saver(
+    save = { state -> state?.let { with(AddMedicationUiStateSaver) { save(it) } } ?: false },
+    restore = { raw -> if (raw == false) null else AddMedicationUiStateSaver.restore(raw) },
+)
 
 // Room에서 읽은 묶음의 요일·시간·개별 약을 수정 화면의 초기 입력값으로 바꾼다.
 private fun MedicationEditDetails.toEditorState() = AddMedicationUiState(
