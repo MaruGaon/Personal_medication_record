@@ -14,6 +14,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
 
 data class MedicationNameSuggestionsState(
     // 여러 약 이름 입력란의 자동완성 결과를 구분하는 ID
@@ -54,7 +55,7 @@ internal class MedicationNameSuggestionsViewModel @Inject constructor(
         mutableState.value = MedicationNameSuggestionsState(fieldId, text, isLoading = true)
         searchJob = viewModelScope.launch {
             try {
-                delay(180)
+                delay(180.milliseconds)
                 // 현재 검색어로 사전에서 찾은 약 이름 후보.
                 val medicines = search.suggestions(text, limit)
                 ensureActive()

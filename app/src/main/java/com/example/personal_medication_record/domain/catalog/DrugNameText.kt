@@ -77,7 +77,7 @@ object DrugNameText {
     // OCR 결과를 폼에 합칠 때 기존 이름과 비교할 정규화 키를 만든다.
     fun comparableName(text: String): String = key(label(text))
 
-    internal data class CompactText(/* 현재 화면에 표시하거나 비교할 문자열 */ val text: String, /* 약품 사전에서 사용하는 오프셋 목록 */ val offsets: IntArray)
+    internal class CompactText(/* 현재 화면에 표시하거나 비교할 문자열 */ val text: String, /* 약품 사전에서 사용하는 오프셋 목록 */ val offsets: IntArray)
 
     // 공백과 기호를 정리한 문자열과 원본 글자 위치를 함께 반환한다. OCR 패턴 일치 범위를 원문에 다시 대응시킬 때 사용한다.
     internal fun compact(canonical: String, preserveRatios: Boolean = false): CompactText {

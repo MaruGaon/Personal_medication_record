@@ -1,6 +1,6 @@
 package com.example.personal_medication_record.data.camera
 
-import android.graphics.Bitmap
+import androidx.core.graphics.createBitmap
 import com.example.personal_medication_record.domain.camera.OcrBounds
 import com.example.personal_medication_record.domain.camera.OcrLine
 import com.example.personal_medication_record.domain.camera.RecognizedDocument
@@ -80,7 +80,7 @@ class KoreanMedicationTextRecognizer internal constructor(
                         withWorker { worker, client ->
                             if (!synchronized(lock) { worker.prepared }) {
                                 // 비트맵
-                                val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+                                val bitmap = createBitmap(64, 64)
                                 try { processOnWorker(worker, client, InputImage.fromBitmap(bitmap, 0)) }
                                 finally { bitmap.recycle() }
                             }

@@ -38,7 +38,7 @@ internal class DrugSearchViewModel @Inject constructor(
             else permits.searchByName(query.name, page)
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (error: Exception) {
+        } catch (_: Exception) {
             ApiResult.Failure(ApiFailureReason.UNEXPECTED)
         }
     }

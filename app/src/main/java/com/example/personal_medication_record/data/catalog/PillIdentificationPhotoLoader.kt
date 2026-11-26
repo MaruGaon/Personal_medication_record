@@ -98,9 +98,8 @@ class PillIdentificationPhotoLoader @Inject constructor(
                 // HTTP 응답을 확인하고 사진 디코딩에 사용할 데이터를 전달한다.
                 override fun onResponse(call: Call, response: Response) {
                     // 비트맵
-                    var bitmap: Bitmap? = null
-                    try {
-                        bitmap = response.use {
+                    val bitmap = try {
+                        response.use {
                             if (!it.isSuccessful || !continuation.isActive) null
                             else it.body?.source()?.let { source ->
                                 if (source.request(4L * 1024 * 1024 + 1)) null
@@ -108,10 +107,9 @@ class PillIdentificationPhotoLoader @Inject constructor(
                             }
                         }
                     } catch (_: Throwable) {
-                        bitmap = null
-                    } finally {
-                        if (continuation.isActive) continuation.resume(bitmap)
+                        null
                     }
+                    if (continuation.isActive) continuation.resume(bitmap)
                 }
             })
         }

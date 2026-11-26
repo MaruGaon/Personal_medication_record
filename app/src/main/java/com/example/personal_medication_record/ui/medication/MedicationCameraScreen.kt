@@ -6,11 +6,11 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.util.Size
 import android.view.Surface
+import androidx.core.net.toUri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -180,7 +180,7 @@ internal fun MedicationCameraDialog(
                 val analyzer = MedicationFrameAnalyzer(ContextCompat.getMainExecutor(context), canAnalyze,
                     { size.width to size.height }, onFrame, onFrameError, onAwaitingStability)
                 // 실시간 카메라 영상과 가이드 위치 계산의 기준이 되는 PreviewView.
-                val preview = CameraPreview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
+                val preview = CameraPreview.Builder().build().also { it.surfaceProvider = previewView.surfaceProvider }
                 // 카메라 프레임을 OCR 처리기로 전달하는 CameraX 분석 용도
                 val analysis = ImageAnalysis.Builder()
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
@@ -192,6 +192,7 @@ internal fun MedicationCameraDialog(
                 ready = false
                 bindError = null
                 previewView.doOnLayout {
+                    @Suppress("KotlinConstantConditions")
                     if (!disposed) {
                         // CameraX 제공자가 준비된 뒤 미리보기와 분석을 바인딩하기 위한 결과.
                         val future = ProcessCameraProvider.getInstance(context)
@@ -236,7 +237,7 @@ internal fun MedicationCameraDialog(
         MedicationCameraContent(state, granted, ready, bindError, onClose,
             onPermission = {
                 if (permanentlyDenied) settings.launch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    Uri.parse("package:${context.packageName}")))
+                    "package:${context.packageName}".toUri()))
                 else { requested = true; permission.launch(Manifest.permission.CAMERA) }
             },
             onRetry = { retryKey++ },

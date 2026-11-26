@@ -4,6 +4,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.util.AtomicFile
 import android.util.Log
+import androidx.core.content.edit
 import androidx.core.content.pm.PackageInfoCompat
 import com.example.personal_medication_record.domain.catalog.CatalogMatch
 import com.example.personal_medication_record.domain.catalog.CatalogMedication
@@ -187,7 +188,7 @@ class DrugCatalogRepository @Inject constructor(
     }
 
     // 원본 자산을 해시로 식별하고 SQLite 복사본을 검증하거나 새로 복사한다.
-    private suspend fun prepareCatalogSource(): CatalogSource {
+    private suspend fun prepareCatalogSource(): CatalogSource = withContext(Dispatchers.IO) {
         val prefs = context.getSharedPreferences(CATALOG_PREFS, Context.MODE_PRIVATE)
         val apkFingerprint = currentApkFingerprint()
         // APK가 바뀌지 않았고 이전에 준비한 해시 DB가 그대로 있으면 48.8MB 자산을 다시 읽지 않는다.
@@ -201,7 +202,7 @@ class DrugCatalogRepository @Inject constructor(
                 } catch (_: FileNotFoundException) {
                     false
                 }
-                if (present) return CatalogSource(existingFile, cachedHash)
+                if (present) return@withContext CatalogSource(existingFile, cachedHash)
             }
         }
 
@@ -267,12 +268,12 @@ class DrugCatalogRepository @Inject constructor(
         atomic.openRead().use { }
         cleanObsoleteCatalogDatabases(folder, file.name)
         if (apkFingerprint != null) {
-            prefs.edit()
-                .putString(KEY_APK_FINGERPRINT, apkFingerprint)
-                .putString(KEY_SOURCE_HASH, sourceHash)
-                .apply()
+            prefs.edit {
+                putString(KEY_APK_FINGERPRINT, apkFingerprint)
+                putString(KEY_SOURCE_HASH, sourceHash)
+            }
         }
-        return CatalogSource(file, sourceHash)
+        CatalogSource(file, sourceHash)
     }
 
     // 현재 설치된 APK의 버전 코드와 최종 업데이트 시각으로 번들 자산 변경 여부를 식별한다.

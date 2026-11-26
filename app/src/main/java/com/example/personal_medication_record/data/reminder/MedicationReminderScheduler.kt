@@ -204,12 +204,12 @@ class MedicationReminderScheduler @Inject constructor(
             }
 
             // 당일 갱신과 다음 날짜의 첫 복약 갱신을 독립적으로 예약한다.
-            scheduleWake(ActionRefresh, nextWake, exact = true)
-            scheduleWake(ActionNextDay, nextDayWake, exact = true)
+            scheduleWake(ActionRefresh, nextWake)
+            scheduleWake(ActionNextDay, nextDayWake)
             // 반복 기간의 마지막 복용일이 지나도 다음 기간을 만들 때까지 자정 갱신을 유지한다.
             // Doze 모드에서 자정 보충·연장과 런처 아이콘 복구가 수 시간 지연되지 않도록 AllowWhileIdle 경로로 예약한다.
             val needsMidnight = pendingRecords.isNotEmpty() || nextDay != null || dao.hasActiveOngoingSchedules()
-            scheduleWake(ActionMidnight, midnight.takeIf { needsMidnight }, exact = true)
+            scheduleWake(ActionMidnight, midnight.takeIf { needsMidnight })
             preferences.edit {
                 if (needsReconcile) putString(ReconciledDate, today)
                 for (tag in obsoleteTags) {
@@ -254,17 +254,13 @@ class MedicationReminderScheduler @Inject constructor(
     }
 
     // 당일 알림·다음 날짜 알림·자정 갱신을 시스템에 등록한다. 시각이 없으면 해당 예약을 취소한다.
-    private fun scheduleWake(action: String, at: Long?, exact: Boolean) {
+    private fun scheduleWake(action: String, at: Long?) {
         // 알람이 발화할 때 복약 수신기로 전달할 예약 종류를 담는다.
         val intent = Intent(context, MedicationReminderReceiver::class.java).setAction(action)
         // 시스템이 예약 시각에 전달할 알람 PendingIntent
         val pending = PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
         if (at == null) {
             alarms.cancel(pending)
-            return
-        }
-        if (!exact) {
-            alarms.set(AlarmManager.RTC_WAKEUP, at, pending)
             return
         }
         if (canScheduleExact()) {

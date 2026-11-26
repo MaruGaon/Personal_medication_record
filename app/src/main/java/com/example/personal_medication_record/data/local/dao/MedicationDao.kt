@@ -435,7 +435,7 @@ abstract class MedicationDao {
             time = requireNotNull(boundaryFormat.parse(initialStart))
         }
         // 장기 미실행이나 시계 점프 시에도 과거 여러 구간을 한꺼번에 만들지 않고 오늘이 속한 365일 구간만 준비한다.
-        var fromDate = initialStart
+        var fromDate: String
         do {
             fromDate = boundaryFormat.format(boundary.time)
             boundary.add(Calendar.DAY_OF_MONTH, MedicationRegistration.ONGOING_WINDOW_DAYS)

@@ -7,6 +7,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
+import androidx.core.graphics.createBitmap
 import com.example.personal_medication_record.domain.camera.OcrBounds
 import com.example.personal_medication_record.domain.camera.RecognizedDocument
 import kotlin.math.abs
@@ -88,8 +89,8 @@ internal object OcrImagePreprocessor {
                 rotation.mapRect(extent)
                 rotation.postTranslate(-extent.left, -extent.top)
                 // 지정 각도만큼 회전한 이미지 또는 좌표
-                val rotated = keep(Bitmap.createBitmap(ceil(extent.width().toDouble()).toInt(),
-                    ceil(extent.height().toDouble()).toInt(), Bitmap.Config.ARGB_8888))
+                val rotated = keep(createBitmap(ceil(extent.width().toDouble()).toInt(),
+                    ceil(extent.height().toDouble()).toInt()))
                 Canvas(rotated).apply {
                     drawColor(Color.WHITE)
                     drawBitmap(result, rotation, Paint().apply { isFilterBitmap = mode != OcrImageMode.BINARY })

@@ -166,10 +166,6 @@ class DrugNameMatcher private constructor(
         return CatalogMatch(found.values.toList(), ambiguous.toList())
     }
 
-    // 텍스트에서 약 이름 검색에 사용할 줄을 골라 후보 그룹을 만든다.
-    fun candidates(text: String, checkCancelled: () -> Unit = {}): List<MedicationCandidateGroup> =
-        candidates(OcrDrugNameFilter.eligibleLines(text), checkCancelled)
-
     // 이미 선별한 OCR 줄을 정확·유사 검색에 전달하고 품목 후보를 그룹으로 묶는다.
     internal fun candidates(lines: List<String>, checkCancelled: () -> Unit): List<MedicationCandidateGroup> {
         // 인식 줄마다 찾은 품목을 후보 화면용으로 묶은 결과.

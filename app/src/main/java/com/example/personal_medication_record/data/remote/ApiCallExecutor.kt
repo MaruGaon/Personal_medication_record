@@ -35,20 +35,20 @@ class ApiCallExecutor @Inject constructor() {
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (error: InterruptedIOException) {
+        } catch (_: InterruptedIOException) {
             ApiResult.Failure(ApiFailureReason.TIMEOUT)
         } catch (error: HttpException) {
             error.response()?.errorBody()?.close()
             ApiResult.Failure(ApiFailureReason.HTTP, error.code())
-        } catch (error: JsonParseException) {
+        } catch (_: JsonParseException) {
             ApiResult.Failure(ApiFailureReason.INVALID_RESPONSE)
-        } catch (error: MalformedJsonException) {
+        } catch (_: MalformedJsonException) {
             ApiResult.Failure(ApiFailureReason.INVALID_RESPONSE)
-        } catch (error: EOFException) {
+        } catch (_: EOFException) {
             ApiResult.Failure(ApiFailureReason.INVALID_RESPONSE)
-        } catch (error: IOException) {
+        } catch (_: IOException) {
             ApiResult.Failure(ApiFailureReason.NETWORK)
-        } catch (error: Exception) {
+        } catch (_: Exception) {
             ApiResult.Failure(ApiFailureReason.UNEXPECTED)
         }
     }

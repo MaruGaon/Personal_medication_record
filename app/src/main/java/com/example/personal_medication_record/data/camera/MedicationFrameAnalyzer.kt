@@ -6,6 +6,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
+import androidx.core.graphics.scale
 import com.example.personal_medication_record.domain.camera.FrameStabilityGate
 import com.example.personal_medication_record.domain.camera.ScanGuide
 import com.example.personal_medication_record.domain.camera.RecognizedDocument
@@ -113,7 +114,7 @@ class MedicationFrameAnalyzer(
                     delivering.set(false)
                 }
             }
-        } catch (error: Exception) {
+        } catch (_: Exception) {
             frame.close()
             delivering.set(false)
         }
@@ -193,7 +194,7 @@ internal class BitmapMedicationImage(
     // 정지 판정에 사용할 작은 밝기 표본을 프레임에서 읽는다.
     fun luminanceSample(): IntArray {
         // 정지 비교에 사용할 축소 비트맵.
-        val thumbnail = Bitmap.createScaledBitmap(bitmap, 48, 64, true)
+        val thumbnail = bitmap.scale(48, 64)
         return try {
             // 밝기 표본 계산을 위해 비트맵에서 읽은 픽셀 배열.
             val pixels = IntArray(48 * 64)

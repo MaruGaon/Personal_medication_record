@@ -1,5 +1,6 @@
 package com.example.personal_medication_record.ui.medication
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
 import android.util.Log
@@ -109,6 +110,7 @@ class MedicationCameraViewModel(
     // 인식한 약 이름을 정확·유사 제품 후보로 변환하는 사전 조회 구현.
     private val catalog: MedicationCandidateSearch,
     // 안드로이드 리소스와 시스템 서비스에 접근하는 컨텍스트
+    @field:SuppressLint("StaticFieldLeak")
     private val context: Context,
     // 사진 선택기가 전달한 URI에서 OCR용 이미지를 읽는 로더
     private val imageLoader: MedicationImageLoader? = null,
@@ -201,7 +203,7 @@ class MedicationCameraViewModel(
             }
         }
         if (ocrPreparation?.isCompleted == true) ocrPreparation = null
-        prepareOcr()
+        prepareOcr().let { }
     }
 
     // 준비 중인 작업과 완료 결과를 재사용해 프레임마다 예열하지 않는다.
@@ -500,7 +502,7 @@ class MedicationCameraViewModel(
         }.also { lookupRequests[key] = it; it.start() }
         // 작업을 수행한 뒤 받은 결과
         val result = try { request.await() } finally {
-            if (request.isCompleted && lookupRequests[key] === request) lookupRequests.remove(key)
+            if (request.isCompleted && lookupRequests[key] === request) lookupRequests.remove(key).let { }
         }
         if (token != session) throw CancellationException("Obsolete scan session")
         if (lookupCache.size >= 64 && key !in lookupCache) lookupCache.remove(lookupCache.keys.first())
