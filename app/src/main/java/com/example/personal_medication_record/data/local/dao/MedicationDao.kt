@@ -428,28 +428,32 @@ abstract class MedicationDao {
         val today = MedicationSchedule.dateAt(now)
         if (nextStart != null && today < nextStart) return
 
-        // 이번 동기화에서 새로 채울 첫 날짜.
-        val fromDate = nextStart ?: MedicationSchedule.dateAt(firstStart)
+        // 기존 기준이 되는 시작 날짜.
+        val initialStart = nextStart ?: MedicationSchedule.dateAt(firstStart)
         // 이미 정한 날짜를 기준으로 365일 단위로 이동할 달력.
         val boundary = Calendar.getInstance(boundaryFormat.timeZone, Locale.ROOT).apply {
-            time = requireNotNull(boundaryFormat.parse(fromDate))
+            time = requireNotNull(boundaryFormat.parse(initialStart))
         }
-        // 갱신이 늦었으면 놓친 기간도 이어서 만들고, 오늘이 속한 기간까지만 준비한다.
+        // 장기 미실행이나 시계 점프 시에도 과거 여러 구간을 한꺼번에 만들지 않고 오늘이 속한 365일 구간만 준비한다.
+        var fromDate = initialStart
         do {
+            fromDate = boundaryFormat.format(boundary.time)
             boundary.add(Calendar.DAY_OF_MONTH, MedicationRegistration.ONGOING_WINDOW_DAYS)
         } while (boundaryFormat.format(boundary.time) <= today)
         // 이번 생성에 포함하지 않는 첫 날짜.
         val untilDate = boundaryFormat.format(boundary.time)
-        // 최초 기간은 등록 시각부터, 갱신 기간은 시작일의 현지 자정부터 만든다.
-        val fromTime = if (nextStart == null) {
+        // 최초 기간은 등록 시각부터, 갱신되거나 건너뛴 기간은 해당 구간 시작일의 현지 자정부터 만든다.
+        val fromTime = if (nextStart == null && fromDate == initialStart) {
             firstStart
         } else {
-            requireNotNull(SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).parse(nextStart)).time
+            requireNotNull(SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).parse(fromDate)).time
         }
         // 이미 저장된 회차의 날짜·시간 조합.
         val occupied = getGroupSlotKeys(group.id, fromDate, untilDate).toHashSet()
         MedicationSchedule.slotsFrom(weekdays, times, fromTime).takeWhile { it.date < untilDate }
-            .filter { it.key !in occupied }.forEach { slot ->
+            .filter { it.key !in occupied }
+            .take(MedicationRegistration.MAX_INTAKE_COUNT)
+            .forEach { slot ->
                 insertScheduledRecord(group, source.items, slot.date, slot.time, false)
             }
         markScheduleInitialized(group.id, boundary.timeInMillis)
