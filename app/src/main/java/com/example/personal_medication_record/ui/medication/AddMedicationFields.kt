@@ -109,22 +109,33 @@ internal fun MedicationSupplyDaysField(
     isEditing: Boolean = false,
     existingSupplyDays: Int? = null,
 ) {
+    // 토스트 안내 표시에 사용하는 안드로이드 컨텍스트
     val context = LocalContext.current
+    // 등록 또는 수정 화면에서 추가로 입력 가능한 최대 복용 일수
     val maxDays = if (isEditing && existingSupplyDays != null) {
         (MedicationRegistration.MAX_SUPPLY_DAYS - existingSupplyDays).coerceAtLeast(0)
     } else {
         MedicationRegistration.MAX_SUPPLY_DAYS
     }
+    // 이미 최대 복용 일수(365일)에 도달한 수정 화면에서는 추가 일수 입력을 막는다.
+    val canAddDays = maxDays > 0
     // 일수나 예정 회차 수가 허용 범위를 벗어났을 때 표시할 안내
     val error = when {
-        value.isNotEmpty() && (value.toIntOrNull() ?: 0) !in 1..maxDays ->
-            stringResource(R.string.supply_days_invalid, maxDays)
+        value.isNotEmpty() && (!canAddDays || (value.toIntOrNull() ?: 0) !in 1..maxDays) ->
+            stringResource(R.string.supply_days_invalid, maxDays.coerceAtLeast(1))
         exceedsIntakeLimit -> stringResource(R.string.supply_intake_limit, MedicationRegistration.MAX_INTAKE_COUNT)
         else -> null
     }
+    // 추가 가능 일수가 0일 때 입력칸 비활성화 이유를 안내하는 문구
+    val maxReachedNotice = if (!canAddDays) stringResource(R.string.supply_days_max, MedicationRegistration.MAX_SUPPLY_DAYS) else null
     OutlinedTextField(
         value = value,
+        enabled = canAddDays,
         onValueChange = { input ->
+            if (!canAddDays) {
+                onValueChange("")
+                return@OutlinedTextField
+            }
             // 붙여 넣은 숫자가 정수 범위를 넘는 경우도 일수 상한으로 보정한다.
             val exceedsMax = input.isNotEmpty() && input.all { it in '0'..'9' } &&
                 (input.toIntOrNull() ?: Int.MAX_VALUE) > maxDays
@@ -144,7 +155,7 @@ internal fun MedicationSupplyDaysField(
         suffix = { Text(stringResource(R.string.supply_days_suffix)) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         isError = error != null,
-        supportingText = if (error != null) { { Text(error) } } else null,
+        supportingText = (error ?: maxReachedNotice)?.let { message -> { Text(message) } },
         textStyle = TextStyle(fontSize = 16.sp, color = FormInk),
         modifier = modifier.fillMaxWidth().heightIn(min = 64.dp)
             .localizedContentDescription(stringResource(
