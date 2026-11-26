@@ -99,13 +99,13 @@ internal fun DrugPermitResultScreen(
     // 허가정보 조회와 페이지 캐시를 관리한다.
     val model: DrugSearchViewModel = hiltViewModel()
     // 화면 재생성 이후에도 같은 검색의 페이지 캐시를 사용한다.
-    val sessionId = rememberSaveable(query) { UUID.randomUUID().toString() }
+    val sessionId = rememberSaveable(query, preferredItemSeq) { UUID.randomUUID().toString() }
     // 현재 열어 본 검색 결과 페이지 번호
-    var pageNumber by rememberSaveable(query) { mutableIntStateOf(1) }
+    var pageNumber by rememberSaveable(query, preferredItemSeq) { mutableIntStateOf(1) }
     // 검색 결과 목록에서 상세로 열어 둔 품목기준코드
-    var selectedItemSeq by rememberSaveable(query) { mutableStateOf<String?>(null) }
-    // 허가사항 중 현재 펼쳐 본 문서 종류
-    var selectedDocument by rememberSaveable { mutableStateOf<PermitDocument?>(null) }
+    var selectedItemSeq by rememberSaveable(query, preferredItemSeq) { mutableStateOf<String?>(null) }
+    // 허가사항 중 현재 펼쳐 본 문서 종류(다른 검색이나 품목으로 바뀌면 초기화한다)
+    var selectedDocument by rememberSaveable(query, preferredItemSeq, selectedItemSeq) { mutableStateOf<PermitDocument?>(null) }
     // 현재 세션과 페이지에 속하는 응답만 표시한다.
     val request = SearchRequest(sessionId, PermitSearch(query, preferredItemSeq), pageNumber)
     // ViewModel이 보관한 현재 허가정보 조회 상태를 화면 수명에 맞춰 관찰한다.
@@ -695,6 +695,9 @@ private fun DrugPermitDetail.decodeDisplayFields(): DrugPermitDetail = copy(
     manufacturer = manufacturer?.decodePermitEntities()?.trim(),
     professionalClassification = professionalClassification?.decodePermitEntities()?.trim(),
     appearance = appearance?.decodePermitEntities()?.trim(),
+    storageMethod = storageMethod?.decodePermitEntities()?.trim(),
+    shelfLife = shelfLife?.decodePermitEntities()?.trim(),
+    packaging = packaging?.decodePermitEntities()?.trim(),
     ingredients = ingredients?.decodePermitEntities(),
     mainIngredients = mainIngredients?.decodePermitEntities(),
 )
