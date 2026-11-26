@@ -206,10 +206,12 @@ abstract class MedicationDao {
         val pendingToday = kept.count { it.scheduledDate == today && it.takenAt == null && it.cancelledAt == null }
         // DB의 최신 설정을 기준으로 더해 수정 화면을 열어 둔 사이의 기간 변경도 보존한다.
         val isOngoing = source.group.supplyDays == MedicationRegistration.ONGOING_SUPPLY_DAYS
+        // 수정 폼에서 추가로 입력한 복용 일수(미입력 시 0일).
         val additionalDays = registration.supplyDays ?: 0
         if (isOngoing && additionalDays > 0) {
             throw MedicationEditException(R.string.edit_ongoing_schedule)
         }
+        // 기존 복용 일수에 추가 일수를 더해 갱신할 총 복용 일수.
         val supplyDays = if (additionalDays > 0) {
             Math.addExact(source.group.supplyDays ?: 0, additionalDays)
         } else {
@@ -218,6 +220,7 @@ abstract class MedicationDao {
         if (!isOngoing && supplyDays != null && supplyDays > MedicationRegistration.MAX_SUPPLY_DAYS) {
             throw MedicationEditException(R.string.edit_intake_limit)
         }
+        // 추가 일수 반영 후 약 묶음 전체에 적용할 목표 복용 회차 수.
         val target = if (additionalDays > 0) {
             // 구버전에서 목표가 없으면 이미 완료하거나 예정된 회차도 새 목표에 포함한다.
             val existing = source.group.totalIntakeCount ?: (completed + pendingToday + future.size)
@@ -227,6 +230,7 @@ abstract class MedicationDao {
         }
         // 오늘 보존한 미복용과 완료를 제외한 뒤 이후 일정에 적용할 회차 수.
         val remaining = target?.let { (it - completed - pendingToday).coerceAtLeast(0) } ?: future.size
+        // 저장 전 MAX_INTAKE_COUNT 상한 검증에 사용할 예정 회차 수.
         val plannedCount = if (isOngoing) {
             MedicationRegistration.plannedIntakeUpperBound(
                 MedicationRegistration.ONGOING_SUPPLY_DAYS, registration.weekdays.size, registration.times.size,

@@ -119,11 +119,13 @@ class MedicationReminderScheduler @Inject constructor(
             val now = System.currentTimeMillis()
             // 이전 날짜의 미복용과 오늘 알림 대상을 구분하는 기기 현지 날짜
             val today = MedicationSchedule.dateAt(now)
+            // 강제 보충 요청이거나 오늘 날짜로 아직 보충을 실행하지 않았으면 일정 보충을 수행한다.
             val needsReconcile = reconcile || preferences.getString(ReconciledDate, null) != today
             if (needsReconcile) {
                 dao.reconcileSchedules(now)
             }
 
+            // 오늘 날짜 기준 아직 복용 완료·취소되지 않은 알림 대상 회차 목록
             val pendingRecords = dao.getPendingReminders(today)
             // 당일 알림의 종료 시각이자 다음 날짜 일정 갱신 예약 시각(ms)
             val midnight = MedicationSchedule.nextMidnightAfter(now)
@@ -135,6 +137,7 @@ class MedicationReminderScheduler @Inject constructor(
             val pending = pendingRecords.mapNotNull { record ->
                 format.parse("${record.scheduledDate} ${record.scheduledTime}")?.time?.let { record to it }
             }
+            // 현재 시각까지 복용 예정 시각이 이미 도래한 미복용 회차 목록
             val due = pending.filter { (_, time) -> time <= now }
             // 오늘 복용 시각이 된 미완료 회차가 있으면 주홍색 아이콘으로 전환한다.
             try {
@@ -222,24 +225,31 @@ class MedicationReminderScheduler @Inject constructor(
 
     // 실행 화면과 분리된 런처 별칭 중 오늘의 상태에 해당하는 하나만 활성화한다.
     private fun updateLauncherIcon(hasPending: Boolean) {
+        // 런처 activity-alias의 활성 상태를 조회·변경할 패키지 매니저
         val manager = context.packageManager
         // 설치 후 저장된 활성 상태를 유지하기 위해 기존 별칭 이름을 사용한다.
         val aliasPrefix = MainActivity::class.java.name
+        // 기본(복용 완료/대기 없음) 상태에 표시할 런처 별칭 컴포넌트
         val regular = ComponentName(context, "${aliasPrefix}Launcher")
+        // 미복용 알림이 남아 있을 때 표시할 강조 런처 별칭 컴포넌트
         val pending = ComponentName(context, "${aliasPrefix}PendingLauncher")
+        // 현재 상태에 맞게 활성화할 대상 별칭과 비활성화할 나머지 별칭
         val selected = if (hasPending) pending else regular
         val other = if (hasPending) regular else pending
 
+        // 지정한 런처 별칭이 현재 활성화되어 있는지 확인한다.
         fun isEnabled(component: ComponentName): Boolean = when (manager.getComponentEnabledSetting(component)) {
             PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> component == regular
             PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
             else -> false
         }
 
+        // 선택 별칭을 새로 켜야 하는지, 기존 별칭을 꺼야 하는지 여부
         val enableSelected = !isEnabled(selected)
         val disableOther = isEnabled(other)
         if (!enableSelected && !disableOther) return
 
+        // 런처 아이콘 전환 시 현재 앱 프로세스가 강제 종료되지 않도록 하는 플래그
         val flags = PackageManager.DONT_KILL_APP
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             manager.setComponentEnabledSettings(listOf(
@@ -301,12 +311,15 @@ class MedicationReminderScheduler @Inject constructor(
         )
         // 알림의 첫 줄에는 표시 횟수를, 다음 줄에는 약 이름을 넣는다.
         val countText = context.getString(R.string.reminder_count, count)
+        // 펼친 알림에 표시할 약 묶음 제목 문구
         val title = context.getString(R.string.reminder_title, record.groupNameSnapshot)
+        // 펼친 알림에 표시할 예정 복용 시각 안내 문구
         val body = context.getString(R.string.reminder_body, record.scheduledTime)
         // 접힌 알림의 한 줄에도 약 이름과 예정 시각을 함께 표시한다.
         val compactTitle = context.getString(R.string.reminder_compact_title, record.groupNameSnapshot, record.scheduledTime)
         // 기본 알림의 제목 크기는 시스템이 관리하므로 회차 문구는 커스텀 본문에서 표시한다.
         val compact = reminderContent(countText, compactTitle, count)
+        // 확장 알림 상태에서 제목과 예정 시각 본문을 함께 보여 줄 커스텀 뷰
         val expanded = reminderContent(countText, title, count, body)
         // 미복용 회차를 표시하고 실제 복용 완료 동작을 제공하는 알림 객체.
         val notification = NotificationCompat.Builder(context, ChannelId)

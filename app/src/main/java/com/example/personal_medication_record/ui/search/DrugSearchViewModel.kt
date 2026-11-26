@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+/** 이름 검색(허가정보 API)과 낱알 특징 검색(로컬 DB) 상태 및 사진 로더를 통합 관리한다. */
 @HiltViewModel
 internal class DrugSearchViewModel @Inject constructor(
     // 제품명으로 식약처 허가정보를 조회하는 저장소
@@ -59,6 +60,7 @@ internal class DrugSearchViewModel @Inject constructor(
     suspend fun loadPhoto(url: String) = photos.load(url)
 }
 
+/** 허가정보 API 조회에 사용하는 약 이름과 선택 품목코드 쌍. */
 internal data class PermitSearch(
     // API에 전달할 제품명
     val name: String,
@@ -66,6 +68,7 @@ internal data class PermitSearch(
     val itemSeq: String?,
 )
 
+/** 검색 세션·조건·페이지 번호를 묶어 중복 요청 방지와 응답 매칭에 사용한다. */
 internal data class SearchRequest<Q>(
     // 화면 재생성 시에도 유지되는 검색 세션 ID
     val sessionId: String,
@@ -75,6 +78,7 @@ internal data class SearchRequest<Q>(
     val page: Int,
 )
 
+/** 현재 활성 요청과 해당 페이지의 조회 결과(로딩 중이면 null)를 보관한다. */
 internal data class SearchPageState<Q, R>(
     // 결과 또는 로딩이 어느 요청에 속하는지 구분한다.
     val request: SearchRequest<Q>? = null,

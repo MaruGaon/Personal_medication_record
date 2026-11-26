@@ -85,6 +85,7 @@ data class AddMedicationUiState(
     val supplyDaysValue: Int? get() = if (supplyDays.isBlank()) MedicationRegistration.ONGOING_SUPPLY_DAYS
         else supplyDays.toIntOrNull()?.takeIf { it in 1..MedicationRegistration.MAX_SUPPLY_DAYS }
 
+    // 추가·수정 시 예정 복약 회차 수가 최대 허용 상한(MAX_INTAKE_COUNT)을 초과하는지 확인한다.
     fun exceedsIntakeLimit(
         isEditing: Boolean,
         isOngoingEdit: Boolean = false,
@@ -95,10 +96,12 @@ data class AddMedicationUiState(
                 MedicationRegistration.ONGOING_SUPPLY_DAYS, weekdays.size, times.size,
             ) > MedicationRegistration.MAX_INTAKE_COUNT
         }
+        // 입력된 복용 일수(유효하지 않으면 상한 초과 판정을 건너뛴다)
         val days = supplyDaysValue ?: return false
         if (isEditing && days == MedicationRegistration.ONGOING_SUPPLY_DAYS) {
             return existingRemainingCount > MedicationRegistration.MAX_INTAKE_COUNT
         }
+        // 새로 생성될 예정 회차 수의 상한 추정치
         val planned = MedicationRegistration.plannedIntakeUpperBound(days, weekdays.size, times.size)
         return (if (isEditing) existingRemainingCount + planned else planned) > MedicationRegistration.MAX_INTAKE_COUNT
     }
@@ -110,6 +113,7 @@ data class AddMedicationUiState(
         existingSupplyDays: Int? = null,
     ): Boolean {
         if (!isEditing || isOngoingEdit) return false
+        // 수정 폼에 입력된 추가 복용 일수
         val addedDays = supplyDaysValue ?: return false
         if (addedDays == MedicationRegistration.ONGOING_SUPPLY_DAYS) return false
         return (existingSupplyDays ?: 0) + addedDays > MedicationRegistration.MAX_SUPPLY_DAYS
@@ -117,12 +121,14 @@ data class AddMedicationUiState(
     // 동일한 시·분에 중복 입력된 복약 시간이 있는지 여부
     val hasDuplicateTimes: Boolean get() = times.map { it.time }.distinct().size != times.size
 
+    // 폼의 필수값, 복용량, 중복 시각, 회차·일수 상한을 모두 검증해 저장 버튼 활성화 여부를 반환한다.
     fun canSubmit(
         isEditing: Boolean,
         isOngoingEdit: Boolean = false,
         existingRemainingCount: Int = 0,
         existingSupplyDays: Int? = null,
     ): Boolean {
+        // 실제 저장 대상에 포함되는 구성약 입력 행 목록
         val submittedMedicines = medicinesForSubmission(isEditing)
         return representativeName.isNotBlank() && supplyDaysValue != null && weekdays.isNotEmpty() &&
             times.isNotEmpty() && !hasDuplicateTimes &&

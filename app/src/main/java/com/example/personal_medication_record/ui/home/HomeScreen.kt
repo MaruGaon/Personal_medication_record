@@ -237,6 +237,7 @@ fun HomeScreen(
                 value = loadMedicationScheduleDetails(recordId)
             }
         }
+        // 선택 날짜가 오늘 이후이고 보관(삭제)된 약이 아닐 때만 수정·삭제를 허용한다.
         val canModify = uiState.canModifyMedications && !medication.isArchived
         HomeMedicationDetailsDialog(
             medication = medication,

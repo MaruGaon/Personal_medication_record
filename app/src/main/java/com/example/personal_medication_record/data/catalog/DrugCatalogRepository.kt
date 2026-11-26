@@ -189,13 +189,18 @@ class DrugCatalogRepository @Inject constructor(
 
     // 원본 자산을 해시로 식별하고 SQLite 복사본을 검증하거나 새로 복사한다.
     private suspend fun prepareCatalogSource(): CatalogSource = withContext(Dispatchers.IO) {
+        // 이전에 확인한 APK 지문과 카탈로그 해시를 보관하는 앱 내부 설정 저장소
         val prefs = context.getSharedPreferences(CATALOG_PREFS, Context.MODE_PRIVATE)
+        // 현재 설치된 APK의 버전 코드와 최종 업데이트 시각 조합
         val apkFingerprint = currentApkFingerprint()
         // APK가 바뀌지 않았고 이전에 준비한 해시 DB가 그대로 있으면 48.8MB 자산을 다시 읽지 않는다.
         if (apkFingerprint != null && prefs.getString(KEY_APK_FINGERPRINT, null) == apkFingerprint) {
+            // 직전 실행에서 계산해 저장해 둔 번들 DB의 SHA-256 해시
             val cachedHash = prefs.getString(KEY_SOURCE_HASH, null).orEmpty()
             if (cachedHash.isNotEmpty()) {
+                // 캐시된 해시에 대응하는 내부 카탈로그 SQLite 파일
                 val existingFile = context.getDatabasePath("drug_catalog_$cachedHash.db")
+                // 복사된 카탈로그 파일이 손상 없이 읽기 가능한지 여부
                 val present = try {
                     AtomicFile(existingFile).openRead().use { }
                     true
@@ -208,9 +213,12 @@ class DrugCatalogRepository @Inject constructor(
 
         // 임시 파일에 1회 복사하면서 동시에 SHA-256 해시를 계산해 중복 읽기를 없앤다.
         val staging = context.getDatabasePath("drug_catalog_staging.db")
+        // 앱 내부 카탈로그 DB 복사본을 저장할 databases 디렉터리
         val folder = staging.parentFile ?: throw IOException("No catalog folder")
         if (!folder.isDirectory && !folder.mkdirs()) throw IOException("Cannot prepare catalog folder")
+        // 번들 DB 내용을 복사하면서 동시에 검증 해시를 계산할 SHA-256 다이제스트
         val digest = MessageDigest.getInstance("SHA-256")
+        // 스트림 복사 및 해시 계산에 재사용하는 64KB 버퍼
         val buffer = ByteArray(64 * 1024)
         try {
             FileOutputStream(staging).use { output ->
@@ -234,8 +242,11 @@ class DrugCatalogRepository @Inject constructor(
 
         // 번들에 포함된 약품 DB 파일 내용의 SHA-256 해시
         val sourceHash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+        // 계산된 해시 이름으로 최종 보관할 카탈로그 SQLite 파일
         val file = context.getDatabasePath("drug_catalog_$sourceHash.db")
+        // 중단된 쓰기 복구와 원자적 교체를 담당하는 AtomicFile 래퍼
         val atomic = AtomicFile(file)
+        // 동일 해시의 카탈로그 파일이 이미 존재하는지 여부
         val present = try {
             atomic.openRead().use { }
             true
@@ -245,11 +256,13 @@ class DrugCatalogRepository @Inject constructor(
         if (present) {
             staging.delete()
         } else if (!staging.renameTo(file)) {
+            // renameTo가 실패한 경우 AtomicFile 경로로 안전하게 복사한다.
             val output = atomic.startWrite()
             try {
                 staging.inputStream().use { input ->
                     while (true) {
                         currentCoroutineContext().ensureActive()
+                        // 스테이징 파일에서 이번에 읽은 바이트 수
                         val count = input.read(buffer)
                         if (count < 0) break
                         output.write(buffer, 0, count)
@@ -322,8 +335,11 @@ class DrugCatalogRepository @Inject constructor(
     }
 
     private companion object {
+        // 카탈로그 DB 캐시 메타데이터를 저장하는 SharedPreferences 이름
         const val CATALOG_PREFS = "drug_catalog_meta"
+        // 마지막으로 검증한 APK 버전·업데이트 시각 지문 키
         const val KEY_APK_FINGERPRINT = "apk_fingerprint"
+        // 마지막으로 준비한 번들 카탈로그 DB의 SHA-256 해시 키
         const val KEY_SOURCE_HASH = "source_hash"
     }
 }

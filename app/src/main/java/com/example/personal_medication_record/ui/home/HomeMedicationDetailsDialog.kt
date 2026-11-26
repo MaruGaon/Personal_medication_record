@@ -70,10 +70,15 @@ private fun HomeMedicationDetailsCard(
     )
     // 앱 테마의 기본 색과 서체를 상세 카드에도 사용한다.
     val colors = MaterialTheme.colorScheme
+    // 상세 카드의 제목·본문·라벨에 사용할 Material 3 서체 세트
     val typography = MaterialTheme.typography
+    // 상단 일정 요약과 용량 배지에 사용하는 연한 강조 배경색
     val accentBackground = colors.primary.copy(alpha = 0.09f).compositeOver(colors.surface)
+    // 강조 라벨과 수정 버튼 배경에 사용하는 진한 강조색
     val accentInk = colors.onSurface.copy(alpha = 0.24f).compositeOver(colors.primary)
+    // 구성약 목록과 닫기 버튼에 사용하는 중립 배경색
     val neutralBackground = colors.onSurface.copy(alpha = 0.05f).compositeOver(colors.surface)
+    // 상세 카드 내부 섹션과 하단 버튼에 공통 적용할 모서리 둥글기
     val sectionShape = RoundedCornerShape(18.dp)
 
     Surface(

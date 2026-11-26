@@ -29,11 +29,17 @@ data class MedicationOccurrenceItem(/* 현재 복약 항목 또는 제품의 이
 
 /** 홈 상세에서 선택한 회차가 속한 약 묶음의 복용 이력과 남은 일정. */
 data class MedicationScheduleOverview(
+    // 해당 약 묶음에서 가장 처음 복용 완료한 시각(ms). 복용 이력이 없으면 null
     val firstTakenAt: Long?,
+    // 오늘 이후 남아 있는 미복용 예정 회차 중 가장 마지막 날짜(YYYY-MM-DD)
     val lastPendingDate: String?,
+    // 약 묶음에 설정된 복용 일수(0은 반복 복용, 미설정은 null)
     val supplyDays: Int?,
+    // 기간 지정 약의 총 목표 복용 회차 수
     val totalIntakeCount: Int?,
+    // 지금까지 복용 완료한 누적 회차 수
     val completedIntakeCount: Int,
+    // 약 묶음이 삭제(보관)된 시각(ms). 활성 약이면 null
     val deletedAt: Long?,
 )
 

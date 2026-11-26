@@ -119,6 +119,7 @@ internal fun MedicationCard(
     }
 }
 
+// 스와이프 삭제 래퍼와 분리된 약 회차 카드 본문. 과거 날짜나 보관 약에서는 스와이프 없이 직접 렌더링한다.
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MedicationCardSurface(

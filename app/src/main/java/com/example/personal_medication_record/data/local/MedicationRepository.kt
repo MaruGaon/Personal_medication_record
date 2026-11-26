@@ -55,18 +55,25 @@ class MedicationRepository @Inject constructor(
         if (source.group.deletedAt != null) throw MedicationEditException(R.string.edit_group_deleted)
         // 수정 시 기존 남은 회차를 UI에서도 동일하게 검증하기 위해 현재 이후 예정 회차 수를 계산한다.
         val now = System.currentTimeMillis()
+        // 오늘 날짜의 미복용 경과 회차를 구분하기 위한 현지 날짜 키
         val today = com.example.personal_medication_record.domain.medication.MedicationSchedule.dateAt(now)
+        // 예정 날짜·시각 문자열을 밀리초 시각으로 엄격하게 해석하는 포맷터
         val format = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).apply { isLenient = false }
+        // 해당 약 묶음에 속한 전체 복약 회차 목록
         val records = dao.getGroupRecords(source.group.id)
+        // 현재 시각 이후로 아직 복용·취소되지 않은 예정 회차 수
         val futureCount = records.count {
             it.takenAt == null && it.cancelledAt == null &&
                 requireNotNull(format.parse("${it.scheduledDate} ${it.scheduledTime}")).time >= now
         }
+        // 이미 복용 완료 처리된 유효 회차 수
         val completed = records.count { it.takenAt != null && it.cancelledAt == null }
+        // 오늘 이미 예정 시각이 지났지만 아직 미복용 상태로 남아 있는 회차 수
         val pendingToday = records.count {
             it.scheduledDate == today && it.takenAt == null && it.cancelledAt == null &&
                 requireNotNull(format.parse("${it.scheduledDate} ${it.scheduledTime}")).time < now
         }
+        // 수정 폼의 회차 상한 검증에 전달할 남은 예정 회차 수
         val remainingIntakeCount = source.group.totalIntakeCount?.let { (it - completed - pendingToday).coerceAtLeast(0) } ?: futureCount
         MedicationEditDetails(source.group.name, source.group.supplyDays,
             source.weekdays.map { it.isoDay }.toSet(), source.times.map { it.time }.sorted(),

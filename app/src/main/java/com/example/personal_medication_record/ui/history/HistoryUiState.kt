@@ -87,6 +87,7 @@ data class HistoryUiState(
     val isLoadingRecent: Boolean = false,
     // 최근 복용 목록 조회에 실패했을 때의 안내 문구
     val recentLoadError: String? = null,
+    // 현재 복용 중인 약과 이전에 복용했던 약 이름 목록 상태
     val medicationLists: HistoryMedicationLists = HistoryMedicationLists(),
 ) {
     init {
@@ -94,13 +95,19 @@ data class HistoryUiState(
     }
 }
 
+/** 기록 화면 하단에 표시하는 현재 복용 중·이전 복용 약 이름 목록과 조회 상태. */
 data class HistoryMedicationLists(
+    // 오늘 이후에도 예정 일정이 남아 있는 활성 약 이름 목록
     val current: List<String> = emptyList(),
+    // 복용이 종료되었거나 삭제(보관)된 이전 약 이름 목록
     val previous: List<String> = emptyList(),
+    // 약 이름 목록을 DB에서 조회 중인지 여부
     val isLoading: Boolean = false,
+    // 약 이름 목록 조회 실패 시 표시할 오류 문구
     val loadError: String? = null,
 )
 
+/** 기록 화면의 최근 복용 완료 목록 한 행을 표시하기 위한 UI 모델. */
 data class HistoryIntakeItem(
     // 복약 회차을 구분하는 식별자
     val id: String,

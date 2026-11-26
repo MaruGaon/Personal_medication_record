@@ -303,14 +303,21 @@ class HomeViewModel @Inject constructor(
 
     // 상세 팝업에서 첫 실제 복용일과 기기 기준 오늘의 남은 기간을 표시한다.
     suspend fun loadMedicationScheduleDetails(recordId: Long): MedicationScheduleDetails {
+        // 일정 요약 조회에 실패했을 때 대신 표시할 안내 문구
         val unavailable = context.getString(R.string.medication_load_short_error)
+        // 실패 시 반환할 기본 상세 정보 모델
         val unavailableDetails = MedicationScheduleDetails(unavailable, unavailable)
         return try {
+            // 남은 기간 계산의 기준이 되는 기기 현지 오늘 날짜
             val today = MedicationSchedule.dateAt(System.currentTimeMillis())
+            // 선택한 회차가 속한 약 묶음의 첫 복용 시각·마지막 예정일·완료 수 요약
             val schedule = repository.getScheduleOverview(recordId, today) ?: return unavailableDetails
+            // 화면 표시용 날짜 문자열 포맷터
             val dateLabel = SimpleDateFormat(context.getString(R.string.home_date_pattern), Locale.KOREAN)
+            // 해당 약 묶음의 최초 실제 복용일 문구(이력이 없으면 미복용 안내)
             val firstTakenDate = schedule.firstTakenAt?.let { dateLabel.format(Date(it)) }
                 ?: context.getString(R.string.home_details_first_taken_missing)
+            // 삭제·반복·완료·남은 기간 여부에 따라 상세 팝업에 표시할 남은 기간 문구
             val remainingPeriod = when {
                 schedule.deletedAt != null -> context.getString(R.string.home_details_period_ended)
                 schedule.supplyDays == MedicationRegistration.ONGOING_SUPPLY_DAYS ->
@@ -420,13 +427,17 @@ private data class HomeRangeCache(
 // 오늘과 마지막 예정 날짜를 비교해 남은 달력 일수를 구한다.
 private fun Context.remainingPeriodLabel(today: String, lastDate: String): String {
     if (lastDate == today) return getString(R.string.home_details_period_today)
+    // DST 오차 없이 정확한 달력 일수 차이를 계산하기 위한 UTC 기준 날짜 포맷터
     val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply {
         timeZone = TimeZone.getTimeZone("UTC")
         isLenient = false
     }
+    // 마지막 예정일과 오늘 날짜의 UTC 자정 시각
     val end = requireNotNull(dateFormat.parse(lastDate))
     val start = requireNotNull(dateFormat.parse(today))
+    // 오늘부터 마지막 예정일까지 남은 일수
     val days = TimeUnit.MILLISECONDS.toDays(end.time - start.time)
+    // 사용자에게 표시할 마지막 예정일 포맷 문자열
     val endLabel = SimpleDateFormat(getString(R.string.home_date_pattern), Locale.KOREAN).apply {
         timeZone = dateFormat.timeZone
     }.format(end)
