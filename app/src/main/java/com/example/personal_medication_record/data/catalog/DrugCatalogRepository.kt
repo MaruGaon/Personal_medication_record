@@ -4,6 +4,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.util.AtomicFile
 import android.util.Log
+import androidx.core.content.pm.PackageInfoCompat
 import com.example.personal_medication_record.domain.catalog.CatalogMatch
 import com.example.personal_medication_record.domain.catalog.CatalogMedication
 import com.example.personal_medication_record.domain.catalog.DrugNameMatcher
@@ -13,9 +14,10 @@ import com.example.personal_medication_record.domain.catalog.MedicationCandidate
 import com.example.personal_medication_record.domain.catalog.OcrDrugNameFilter
 import com.example.personal_medication_record.domain.catalog.MedicationNameSearch
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.io.IOException
-import java.io.FileNotFoundException
 import java.io.File
+import java.io.FileNotFoundException
+import java.io.FileOutputStream
+import java.io.IOException
 import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -186,41 +188,31 @@ class DrugCatalogRepository @Inject constructor(
 
     // 원본 자산을 해시로 식별하고 SQLite 복사본을 검증하거나 새로 복사한다.
     private suspend fun prepareCatalogSource(): CatalogSource {
-        // 파일 내용으로 버전을 구분한다. assets DB 교체 시 수동 버전 변경 없이 새 사전을 만든다.
-        val digest = MessageDigest.getInstance("SHA-256")
-        // 원본 자산을 읽고 해시를 계산하거나 복사하는 데 사용할 버퍼.
-        val buffer = ByteArray(64 * 1024)
-        context.assets.open("databases/drug_catalog.db").use { input ->
-            while (true) {
-                currentCoroutineContext().ensureActive()
-                // 입력 스트림에서 이번에 읽은 바이트 수
-                val count = input.read(buffer)
-                if (count < 0) break
-                digest.update(buffer, 0, count)
+        val prefs = context.getSharedPreferences(CATALOG_PREFS, Context.MODE_PRIVATE)
+        val apkFingerprint = currentApkFingerprint()
+        // APK가 바뀌지 않았고 이전에 준비한 해시 DB가 그대로 있으면 48.8MB 자산을 다시 읽지 않는다.
+        if (apkFingerprint != null && prefs.getString(KEY_APK_FINGERPRINT, null) == apkFingerprint) {
+            val cachedHash = prefs.getString(KEY_SOURCE_HASH, null).orEmpty()
+            if (cachedHash.isNotEmpty()) {
+                val existingFile = context.getDatabasePath("drug_catalog_$cachedHash.db")
+                val present = try {
+                    AtomicFile(existingFile).openRead().use { }
+                    true
+                } catch (_: FileNotFoundException) {
+                    false
+                }
+                if (present) return CatalogSource(existingFile, cachedHash)
             }
         }
-        // 번들에 포함된 약품 DB 파일 내용의 SHA-256 해시
-        val sourceHash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
-        // 파일
-        val file = context.getDatabasePath("drug_catalog_$sourceHash.db")
-        // 앱 내부의 카탈로그 복사본과 관련 파일을 보관하는 디렉터리.
-        val folder = file.parentFile ?: throw IOException("No catalog folder")
+
+        // 임시 파일에 1회 복사하면서 동시에 SHA-256 해시를 계산해 중복 읽기를 없앤다.
+        val staging = context.getDatabasePath("drug_catalog_staging.db")
+        val folder = staging.parentFile ?: throw IOException("No catalog folder")
         if (!folder.isDirectory && !folder.mkdirs()) throw IOException("Cannot prepare catalog folder")
-        // 파일 저장 도중 실패해도 기존 파일을 복구할 수 있게 하는 AtomicFile
-        val atomic = AtomicFile(file)
-        // 파일 또는 항목이 이미 준비되어 있는지 여부
-        val present = try {
-            atomic.openRead().use { }
-            true
-        } catch (_: FileNotFoundException) {
-            false
-        }
-        if (!present) {
-            // 원자적 파일 저장에 사용하는 임시 출력 스트림
-            val output = atomic.startWrite()
-            try {
-                // 원본에서 복사해 사용 중인 데이터 또는 검증 해시
-                val copied = MessageDigest.getInstance("SHA-256")
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(64 * 1024)
+        try {
+            FileOutputStream(staging).use { output ->
                 context.assets.open("databases/drug_catalog.db").use { input ->
                     while (true) {
                         currentCoroutineContext().ensureActive()
@@ -228,20 +220,67 @@ class DrugCatalogRepository @Inject constructor(
                         val count = input.read(buffer)
                         if (count < 0) break
                         output.write(buffer, 0, count)
-                        copied.update(buffer, 0, count)
+                        digest.update(buffer, 0, count)
                     }
                 }
-                require(copied.digest().joinToString("") { "%02x".format(it.toInt() and 255) } == sourceHash)
+                output.flush()
+                output.fd.sync()
+            }
+        } catch (error: Throwable) {
+            staging.delete()
+            throw error
+        }
+
+        // 번들에 포함된 약품 DB 파일 내용의 SHA-256 해시
+        val sourceHash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+        val file = context.getDatabasePath("drug_catalog_$sourceHash.db")
+        val atomic = AtomicFile(file)
+        val present = try {
+            atomic.openRead().use { }
+            true
+        } catch (_: FileNotFoundException) {
+            false
+        }
+        if (present) {
+            staging.delete()
+        } else if (!staging.renameTo(file)) {
+            val output = atomic.startWrite()
+            try {
+                staging.inputStream().use { input ->
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                    }
+                }
                 atomic.finishWrite(output)
             } catch (error: Throwable) {
                 atomic.failWrite(output)
                 throw error
+            } finally {
+                staging.delete()
             }
         }
+
         // AtomicFile의 이전 중단 상태를 복구한 뒤 SQLite로 연다.
         atomic.openRead().use { }
         cleanObsoleteCatalogDatabases(folder, file.name)
+        if (apkFingerprint != null) {
+            prefs.edit()
+                .putString(KEY_APK_FINGERPRINT, apkFingerprint)
+                .putString(KEY_SOURCE_HASH, sourceHash)
+                .apply()
+        }
         return CatalogSource(file, sourceHash)
+    }
+
+    // 현재 설치된 APK의 버전 코드와 최종 업데이트 시각으로 번들 자산 변경 여부를 식별한다.
+    private fun currentApkFingerprint(): String? = try {
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        "${PackageInfoCompat.getLongVersionCode(info)}_${info.lastUpdateTime}"
+    } catch (_: Exception) {
+        null
     }
 
     // 새 카탈로그 복사본 외에 이전 버전이나 다른 해시로 생성된 카탈로그 DB 및 저널 파일들을 정리한다.
@@ -279,5 +318,11 @@ class DrugCatalogRepository @Inject constructor(
                 result
             }
         }
+    }
+
+    private companion object {
+        const val CATALOG_PREFS = "drug_catalog_meta"
+        const val KEY_APK_FINGERPRINT = "apk_fingerprint"
+        const val KEY_SOURCE_HASH = "source_hash"
     }
 }
