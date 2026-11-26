@@ -109,9 +109,13 @@ class PillAppearanceRepository @Inject constructor(
                 ).use { cursor ->
                     buildList {
                         while (cursor.moveToNext()) {
+                            // 필수 컬럼(품목코드·약 이름)이 NULL이거나 비어 있는 행은 건너뛴다.
+                            val itemSeq = cursor.getString(0)?.trim().orEmpty()
+                            val name = cursor.getString(1)?.trim().orEmpty()
+                            if (itemSeq.isEmpty() || name.isEmpty()) continue
                             add(PillAppearanceMatch(
-                                itemSeq = cursor.getString(0),
-                                name = cursor.getString(1),
+                                itemSeq = itemSeq,
+                                name = name,
                                 manufacturer = cursor.getString(2),
                                 frontImprint = cursor.getString(3),
                                 backImprint = cursor.getString(4),

@@ -172,9 +172,10 @@ class DrugCatalogRepository @Inject constructor(
                 ).use { cursor ->
                     buildMap {
                         while (cursor.moveToNext()) {
-                            cursor.getString(1)?.trim()?.takeIf { it.isNotEmpty() }?.let {
-                                put(cursor.getString(0), it)
-                            }
+                            // NULL 컬럼 행에서 NPE가 나지 않도록 품목코드와 주성분을 안전하게 읽는다.
+                            val seq = cursor.getString(0)?.trim().orEmpty()
+                            val ingredient = cursor.getString(1)?.trim().orEmpty()
+                            if (seq.isNotEmpty() && ingredient.isNotEmpty()) put(seq, ingredient)
                         }
                     }
                 }
@@ -324,9 +325,13 @@ class DrugCatalogRepository @Inject constructor(
                 val result = ArrayList<CatalogMedication>(cursor.count)
                 while (cursor.moveToNext()) {
                     if (result.size % 256 == 0) currentCoroutineContext().ensureActive()
-                    // 현재 항목을 표시하거나 조회할 때 사용하는 이름
-                    val name = cursor.getString(1).trim()
-                    if (name.isNotEmpty()) result += CatalogMedication(cursor.getString(0), name, cursor.getString(2).trim())
+                    // 품목코드·약 이름·제조사명 컬럼이 NULL인 행에서도 안전하게 읽는다.
+                    val itemSeq = cursor.getString(0)?.trim().orEmpty()
+                    val name = cursor.getString(1)?.trim().orEmpty()
+                    val manufacturer = cursor.getString(2)?.trim().orEmpty()
+                    if (itemSeq.isNotEmpty() && name.isNotEmpty()) {
+                        result += CatalogMedication(itemSeq, name, manufacturer)
+                    }
                 }
                 if (result.isEmpty()) throw IOException("Drug catalog is empty")
                 result
