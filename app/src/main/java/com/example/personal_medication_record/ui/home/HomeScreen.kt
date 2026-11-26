@@ -106,12 +106,10 @@ fun HomeScreen(
         // 헤더/날짜 줄과 선택 날짜 안내 다음부터 약 카드가 시작한다.
         val firstMedication = 2 + (if (uiState.dateNotice != null) 1 else 0) +
             (if (reminderPermissionNotice != null) 1 else 0)
-        try {
-            withFrameNanos { }
-            listState.animateScrollToItem(if (medicationIndex >= 0) firstMedication + medicationIndex else 0)
-        } finally {
-            onRecordScrollRequestHandled(request)
-        }
+        withFrameNanos { }
+        listState.animateScrollToItem(if (medicationIndex >= 0) firstMedication + medicationIndex else 0)
+        // 목록 갱신으로 취소되지 않고 스크롤이 정상 완료된 경우에만 요청을 소비한다.
+        onRecordScrollRequestHandled(request)
     }
 
     // 상단/날짜도 일반 item이므로 아래로 스크롤하면 사라지고 맨 위로 돌아오면 다시 보인다.
@@ -137,12 +135,16 @@ fun HomeScreen(
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.heightIn(min = 48.dp)
                             .clickable(role = Role.Button, onClickLabel = stringResource(R.string.go_to_today)) {
-                                // 홈의 오늘 버튼에서 이동할 날짜 키.
-                                val today = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Calendar.getInstance().time)
-                                if (onTodayClick != null) onTodayClick()
-                                else uiState.dates.firstOrNull { it.dateKey == today }?.let(onDateSelected)
-                                dateScrollRequest = DateSelectorScrollRequest(today, ++dateRequestId)
-                                scope.launch { listState.animateScrollToItem(0) }
+                                if (onTodayClick != null) {
+                                    // ViewModel이 오늘 이동과 스크롤 요청(uiState.dateScrollRequest)을 함께 발행한다.
+                                    onTodayClick()
+                                } else {
+                                    // 프리뷰 등 ViewModel 없는 로컬 상태에서만 직접 오늘 날짜로 스크롤한다.
+                                    val today = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Calendar.getInstance().time)
+                                    uiState.dates.firstOrNull { it.dateKey == today }?.let(onDateSelected)
+                                    dateScrollRequest = DateSelectorScrollRequest(today, ++dateRequestId)
+                                    scope.launch { listState.animateScrollToItem(0) }
+                                }
                             }.testTag("home_go_to_today"))
                     Text(uiState.selectedDateLabel, fontSize = 20.sp,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -219,8 +221,11 @@ fun HomeScreen(
             onDatePicked = { date ->
                 pickingDate = false
                 onDatePicked(date)
-                dateScrollRequest = DateSelectorScrollRequest(date.dateKey, ++dateRequestId)
-                scope.launch { listState.animateScrollToItem(0) }
+                // ViewModel의 pickDate가 연결된 경우 비동기 경계 보정 후 uiState.dateScrollRequest로 단일 스크롤한다.
+                if (onDatePicked === onDateSelected) {
+                    dateScrollRequest = DateSelectorScrollRequest(date.dateKey, ++dateRequestId)
+                    scope.launch { listState.animateScrollToItem(0) }
+                }
             },
             onDismiss = { pickingDate = false },
         )

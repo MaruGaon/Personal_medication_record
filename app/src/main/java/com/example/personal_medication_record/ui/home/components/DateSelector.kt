@@ -99,11 +99,9 @@ fun DateSelector(
         // 스크롤 요청 날짜가 LazyRow에서 차지하는 위치.
         val index = dates.indexOfFirst { it.dateKey == request.dateKey }
         if (index < 0) return@LaunchedEffect
-        try {
-            listState.animateScrollToItem(index)
-        } finally {
-            onHandled(request)
-        }
+        listState.animateScrollToItem(index)
+        // 목록 갱신으로 취소되지 않고 스크롤이 정상 완료된 경우에만 요청을 소비한다.
+        onHandled(request)
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
