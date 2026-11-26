@@ -68,7 +68,8 @@ class MedicationFrameAnalyzer(
             // width는 현재 이미지 처리 영역의 너비(px) · height는 현재 이미지 처리 영역의 높이(px)
             val (width, height) = viewport()
             cropFrame(image, width, height)
-        } catch (_: Exception) {
+        } catch (error: Throwable) {
+            if (error is Error && error !is OutOfMemoryError) throw error
             mainExecutor.execute { if (!disposed.get()) onError() }
             null
         } finally {
@@ -82,10 +83,11 @@ class MedicationFrameAnalyzer(
         // 현재 프레임이 정지 판정을 통과했는지 여부.
         val stable = try {
             stability.observe(frame.luminanceSample(), now)
-        } catch (_: Exception) {
+        } catch (error: Throwable) {
             frame.close()
             stability.reset()
             delivering.set(false)
+            if (error is Error && error !is OutOfMemoryError) throw error
             mainExecutor.execute { if (!disposed.get()) onError() }
             return
         }
@@ -114,9 +116,10 @@ class MedicationFrameAnalyzer(
                     delivering.set(false)
                 }
             }
-        } catch (_: Exception) {
+        } catch (error: Throwable) {
             frame.close()
             delivering.set(false)
+            if (error is Error && error !is OutOfMemoryError) throw error
         }
     }
 
@@ -129,6 +132,13 @@ class MedicationFrameAnalyzer(
         val bitmaps = mutableListOf<Bitmap>()
         // 크롭 중 새로 만든 중간 비트맵을 기록해 함수 종료 시 정리할 수 있게 한다.
         fun keep(bitmap: Bitmap): Bitmap = bitmap.also { bitmaps += it }
+        // 다음 단계 비트맵과 다른 이전 중간 비트맵을 즉시 해제해 피크 메모리를 줄인다.
+        fun releaseIfReplaced(previous: Bitmap, current: Bitmap) {
+            if (previous !== current) {
+                bitmaps.removeAll { it === previous }
+                if (!previous.isRecycled) previous.recycle()
+            }
+        }
         try {
             // 잘라내기 또는 축약 전의 전체 범위나 값
             val full = keep(image.toBitmap())
@@ -137,14 +147,17 @@ class MedicationFrameAnalyzer(
             if (source.width() <= 0 || source.height() <= 0) return null
             // 가이드 영역에 맞춰 잘라 OCR에 전달할 이미지.
             val cropped = keep(Bitmap.createBitmap(full, source.left, source.top, source.width(), source.height()))
+            releaseIfReplaced(full, cropped)
             // 방향을 바로잡은 이미지
             val upright = if (image.imageInfo.rotationDegrees == 0) cropped else keep(Bitmap.createBitmap(
                 cropped, 0, 0, cropped.width, cropped.height,
                 Matrix().apply { postRotate(image.imageInfo.rotationDegrees.toFloat()) }, true))
+            releaseIfReplaced(cropped, upright)
             // 미리보기 가이드와 대응하는 이미지 크롭 영역.
             val region = ScanGuide.crop(upright.width, upright.height, viewWidth, viewHeight) ?: return null
             // 분석 프레임에서 OCR 대상으로 사용할 관심 영역.
             val roi = keep(Bitmap.createBitmap(upright, region.left, region.top, region.width, region.height))
+            releaseIfReplaced(upright, roi)
             // createBitmap이 원본 객체를 반환하는 경우도 고려하여 ROI 소유권만 남긴다.
             bitmaps.removeAll { it === roi }
             // 대기 중 버린 영상은 세지 않고 실제 OCR을 시작할 때만 보정 방식을 바꾼다.
@@ -152,7 +165,7 @@ class MedicationFrameAnalyzer(
                 OcrImageMode.entries[processedFrames.getAndIncrement() % OcrImageMode.entries.size]
             }
         } finally {
-            bitmaps.distinct().forEach { it.recycle() }
+            bitmaps.distinct().forEach { if (!it.isRecycled) it.recycle() }
         }
     }
 }
@@ -179,7 +192,8 @@ internal class BitmapMedicationImage(
             // 처리가 이미 시작됐는지 추적하는 상태
             val started = System.nanoTime()
             // 카메라 프레임을 OCR에 넘기기 전에 전처리한 결과
-            val result = try { OcrImagePreprocessor.prepare(bitmap, mode) } catch (error: Exception) {
+            val result = try { OcrImagePreprocessor.prepare(bitmap, mode) } catch (error: Throwable) {
+                if (error is Error && error !is OutOfMemoryError) throw error
                 Log.w("MedicationScan", "Image preprocessing failed; using original", error)
                 PreparedOcrImage(bitmap, bitmap)
             }

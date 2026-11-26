@@ -342,7 +342,8 @@ class MedicationCameraViewModel(
                     update(MedicationCameraUiState(fromSelectedImage = true, selectedImageError = context.getString(R.string.ocr_image_interrupted)))
                 }
                 throw cancelled
-            } catch (_: Exception) {
+            } catch (error: Throwable) {
+                if (error is Error && error !is OutOfMemoryError) throw error
                 if (token == session) {
                     releaseRecognizer()
                     update(MedicationCameraUiState(fromSelectedImage = true,
@@ -399,7 +400,8 @@ class MedicationCameraViewModel(
                     drainResults(token)
                 }
                 throw cancelled
-            } catch (_: Exception) {
+            } catch (error: Throwable) {
+                if (error is Error && error !is OutOfMemoryError) throw error
                 FrameResult(message = context.getString(R.string.ocr_reposition), isTextUnrecognized = true)
             }
             if (token == session && state.value.cameraOpen) {
@@ -428,7 +430,8 @@ class MedicationCameraViewModel(
             withContext(Dispatchers.Default) { image.mapToSource(recognizer.recognizeDocument(image.inputImage())) }
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
+        } catch (error: Throwable) {
+            if (error is Error && error !is OutOfMemoryError) throw error
             return FrameResult(message = context.getString(R.string.ocr_reposition_in_guide), isTextUnrecognized = true)
         } finally {
             work.closeImage()

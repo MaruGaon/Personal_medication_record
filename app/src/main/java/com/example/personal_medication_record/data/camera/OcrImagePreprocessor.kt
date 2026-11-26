@@ -61,6 +61,13 @@ internal object OcrImagePreprocessor {
         val owned = mutableListOf<Bitmap>()
         // 처리 도중 생성한 비트맵을 보관해 최종 출력 외의 중간 이미지를 정리한다.
         fun keep(bitmap: Bitmap) = bitmap.also { if (it !== source) owned += it }
+        // 이전 단계 중간 비트맵이 더 이상 필요 없을 때 즉시 해제해 병렬 전처리 피크 메모리를 낮춘다.
+        fun releaseIfOwned(bitmap: Bitmap, retained: Bitmap? = null) {
+            if (bitmap !== source && bitmap !== retained) {
+                owned.removeAll { it === bitmap }
+                if (!bitmap.isRecycled) bitmap.recycle()
+            }
+        }
         try {
             // 과도한 메모리/처리 시간을 제한한다. DPI 메타데이터 변경이나 무조건 확대는 하지 않는다.
             val ratio = minOf(1f, 1920f / maxOf(source.width, source.height))
@@ -68,19 +75,27 @@ internal object OcrImagePreprocessor {
             val working = if (ratio < 1f) keep(Bitmap.createScaledBitmap(source,
                 (source.width * ratio).roundToInt().coerceAtLeast(1),
                 (source.height * ratio).roundToInt().coerceAtLeast(1), true)) else source
+            // 축소본의 너비·높이를 보관해 working을 회색조 추출 직후 해제할 수 있게 한다.
+            val workingWidth = working.width
+            val workingHeight = working.height
             // 원본 좌표에서 전처리 좌표로 이동하는 변환 행렬.
-            val transform = Matrix().apply { setScale(working.width.toFloat() / source.width, working.height.toFloat() / source.height) }
+            val transform = Matrix().apply { setScale(workingWidth.toFloat() / source.width, workingHeight.toFloat() / source.height) }
             // 원본 색상을 회색조로 바꾼 픽셀 배열.
             val gray = grayscale(working)
+            releaseIfOwned(working)
             normalize(gray)
             // OCR 전처리에서 가로 글자 줄을 맞추기 위해 적용할 각도.
-            val angle = estimateSkew(gray, working.width, working.height)
+            val angle = estimateSkew(gray, workingWidth, workingHeight)
             // 대비 보정 또는 이진화가 끝난 출력 픽셀의 밝기 배열.
-            val values = if (mode == OcrImageMode.BINARY) threshold(gray, working.width, working.height) else gray
-            // 전처리 출력을 비트맵으로 만들기 위해 색상으로 변환한 배열.
-            val pixels = IntArray(values.size) { i -> /* 현재 위치의 회색조 밝기 값 */ val v = values[i]; Color.rgb(v, v, v) }
+            val values = if (mode == OcrImageMode.BINARY) threshold(gray, workingWidth, workingHeight) else gray
+            // 별도 픽셀 배열을 추가 할당하지 않고 values 배열을 제자리에서 ARGB 색상 값으로 변환한다.
+            for (i in values.indices) {
+                // 현재 위치의 회색조 밝기 값
+                val v = values[i]
+                values[i] = Color.rgb(v, v, v)
+            }
             // 밝기 보정을 적용해 만든 OCR 입력 비트맵
-            var result = keep(Bitmap.createBitmap(pixels, working.width, working.height, Bitmap.Config.ARGB_8888))
+            var result = keep(Bitmap.createBitmap(values, workingWidth, workingHeight, Bitmap.Config.ARGB_8888))
             if (angle != 0f) {
                 // 전처리 출력 비트맵을 보정 각도만큼 회전하는 행렬.
                 val rotation = Matrix().apply { setRotate(angle) }
@@ -96,13 +111,17 @@ internal object OcrImagePreprocessor {
                     drawBitmap(result, rotation, Paint().apply { isFilterBitmap = mode != OcrImageMode.BINARY })
                 }
                 transform.postConcat(rotation)
+                releaseIfOwned(result, rotated)
                 result = rotated
             }
             // 회전과 대비 보정 뒤 글자 영역만 남기기 위한 사각형.
             val crop = inkCrop(result)
             if (crop.width() != result.width || crop.height() != result.height) {
-                result = keep(Bitmap.createBitmap(result, crop.left, crop.top, crop.width(), crop.height()))
+                // 잉크 영역만 잘라낸 새 비트맵
+                val cropped = keep(Bitmap.createBitmap(result, crop.left, crop.top, crop.width(), crop.height()))
                 transform.postTranslate(-crop.left.toFloat(), -crop.top.toFloat())
+                releaseIfOwned(result, cropped)
+                result = cropped
             }
             // 출력 비율
             val outputRatio = minOf(1f, 1920f / maxOf(result.width, result.height))
@@ -112,6 +131,7 @@ internal object OcrImagePreprocessor {
                     (result.width * outputRatio).roundToInt().coerceAtLeast(1),
                     (result.height * outputRatio).roundToInt().coerceAtLeast(1), mode != OcrImageMode.BINARY))
                 transform.postScale(scaled.width.toFloat() / result.width, scaled.height.toFloat() / result.height)
+                releaseIfOwned(result, scaled)
                 result = scaled
             }
             return PreparedOcrImage(result, source, transform, angle).also {
