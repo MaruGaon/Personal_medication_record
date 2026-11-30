@@ -2,6 +2,7 @@ package com.example.personal_medication_record
 
 import android.Manifest
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -20,18 +21,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.Composable
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.personal_medication_record.data.reminder.MedicationReminderScheduler
 import com.example.personal_medication_record.ui.MedicationRoot
 import com.example.personal_medication_record.ui.home.HomeViewModel
-import com.example.personal_medication_record.ui.home.ReminderPermissionNotice
 import com.example.personal_medication_record.ui.history.HistoryViewModel
 import com.example.personal_medication_record.ui.startup.DatabaseStartupScreen
 import com.example.personal_medication_record.ui.startup.DatabaseStartupState
 import com.example.personal_medication_record.ui.startup.DatabaseStartupViewModel
+import com.example.personal_medication_record.ui.startup.PermissionGuideScreen
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -49,15 +49,41 @@ class MainActivity : ComponentActivity() {
     private var notificationsAllowed by mutableStateOf(false)
     // 정확한 시각으로 알람을 예약할 수 있는지 여부
     private var exactAlarmsAllowed by mutableStateOf(false)
+    // 필수 권한이 거부되어 서비스 이용 불가 종료 팝업을 띄울지 여부
+    private var showRequiredPermissionDeniedDialog by mutableStateOf(false)
     // 시스템 알림 권한 요청과 결과 콜백을 연결하는 실행기
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         refreshReminderPermissions()
+        if (!notificationsAllowed) {
+            showRequiredPermissionDeniedDialog = true
+        } else if (!exactAlarmsAllowed) {
+            requestExactAlarms()
+        }
+    }
+    // 시스템 알림 설정 화면에서 돌아왔을 때 허용 여부를 재확인하는 실행기
+    private val notificationSettingsLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        refreshReminderPermissions()
+        if (!notificationsAllowed) {
+            showRequiredPermissionDeniedDialog = true
+        } else if (!exactAlarmsAllowed) {
+            requestExactAlarms()
+        }
+    }
+    // 시스템 정확한 알람 설정 화면에서 돌아왔을 때 허용 여부를 재확인하는 실행기
+    private val exactAlarmSettingsLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        refreshReminderPermissions()
+        if (!exactAlarmsAllowed) {
+            showRequiredPermissionDeniedDialog = true
+        }
     }
 
-    // 시스템이 앱을 시작할 때 호출한다. DB 초기화 상태에 따라 Compose 앱 또는 준비 화면을 연결한다.
+    // 시스템이 앱을 시작할 때 호출한다. DB 초기화와 필수 권한 허용 상태에 따라 화면을 분기한다.
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         (application as? MedicationApplication)?.preloadCatalog()
+        // 첫 프레임부터 권한 상태를 반영해 이미 허용된 경우 권한 안내 화면이 깜빡이지 않게 한다.
+        notificationsAllowed = medicationReminders.canPostNotifications()
+        exactAlarmsAllowed = medicationReminders.canScheduleExact()
         enableEdgeToEdge()
         setContent {
             MaterialTheme(
@@ -68,25 +94,20 @@ class MainActivity : ComponentActivity() {
             ) {
                 // 앱 초기 준비 진행 상태
                 val startup by startupViewModel.state.collectAsStateWithLifecycle()
-                if (startup == DatabaseStartupState.READY) {
-                    // 필요한 복약 알림 권한을 홈에 안내하는 화면 슬롯
-                    val reminderNotice: (@Composable () -> Unit)? = if (notificationsAllowed && exactAlarmsAllowed) {
-                        null
-                    } else {
-                        @Composable {
-                            ReminderPermissionNotice(
-                                notificationsAllowed = notificationsAllowed,
-                                onAction = if (notificationsAllowed) ::requestExactAlarms else ::requestNotifications,
-                            )
-                        }
-                    }
+                if (startup != DatabaseStartupState.READY) {
+                    DatabaseStartupScreen(startup, startupViewModel::initialize)
+                } else if (!notificationsAllowed || !exactAlarmsAllowed) {
+                    PermissionGuideScreen(
+                        showDeniedDialog = showRequiredPermissionDeniedDialog,
+                        onConfirm = ::requestRequiredPermissions,
+                        onExitApp = ::finishAffinity,
+                    )
+                } else {
                     MedicationRoot(
                         homeViewModel,
                         historyViewModel,
-                        reminderPermissionNotice = reminderNotice,
+                        reminderPermissionNotice = null,
                     )
-                } else {
-                    DatabaseStartupScreen(startup, startupViewModel::initialize)
                 }
             }
         }
@@ -98,14 +119,26 @@ class MainActivity : ComponentActivity() {
         refreshReminderPermissions()
     }
 
-    // 권한 변경 콜백과 화면 복귀 시 시스템 권한을 읽어 홈의 안내 상태와 알림 예약에 반영한다.
+    // 권한 변경 콜백과 화면 복귀 시 시스템 권한을 읽어 권한 안내 상태와 알림 예약에 반영한다.
     private fun refreshReminderPermissions() {
         notificationsAllowed = medicationReminders.canPostNotifications()
         exactAlarmsAllowed = medicationReminders.canScheduleExact()
+        if (notificationsAllowed && exactAlarmsAllowed) {
+            showRequiredPermissionDeniedDialog = false
+        }
         medicationReminders.requestRefresh()
     }
 
-    // 홈의 권한 버튼에서 호출한다. 런타임 요청이 가능한 경우 권한을 요청하고, 그 외에는 앱 알림 설정을 연다.
+    // 권한 안내 화면의 확인 버튼에서 호출한다. 미허용된 필수 권한(알림 → 정확한 알람)을 순서대로 요청한다.
+    private fun requestRequiredPermissions() {
+        if (!notificationsAllowed) {
+            requestNotifications()
+        } else if (!exactAlarmsAllowed) {
+            requestExactAlarms()
+        }
+    }
+
+    // 알림 권한 런타임 요청이 가능하면 팝업을 띄우고, 그 외에는 앱 알림 설정 화면을 연다.
     private fun requestNotifications() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -122,19 +155,31 @@ class MainActivity : ComponentActivity() {
                 return
             }
         }
-        // 설정
+        // 시스템 알림 설정 화면 인텐트
         val settings = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
         } else {
             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
         }
-        startActivity(settings)
+        try {
+            notificationSettingsLauncher.launch(settings)
+        } catch (_: ActivityNotFoundException) {
+            showRequiredPermissionDeniedDialog = true
+        }
     }
 
-    // 홈의 정확한 알람 권한 버튼에서 호출한다. 지원 버전에서 시스템의 예약 권한 설정을 연다.
+    // 정확한 알람 권한 설정 화면을 연다. 지원 버전이 아니면 즉시 허용 상태로 갱신한다.
     private fun requestExactAlarms() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.fromParts("package", packageName, null)))
+            try {
+                exactAlarmSettingsLauncher.launch(
+                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.fromParts("package", packageName, null)),
+                )
+            } catch (_: ActivityNotFoundException) {
+                showRequiredPermissionDeniedDialog = true
+            }
+        } else {
+            refreshReminderPermissions()
         }
     }
 }

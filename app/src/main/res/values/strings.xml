@@ -332,4 +332,17 @@
     <string name="reminder_exact_permission_help">정확한 알람을 허용하면 복약 예정 시각에 더 가깝게 알림을 받을 수 있어요.</string>
     <string name="reminder_enable_notifications">알림 허용</string>
     <string name="reminder_enable_exact">정확한 알람 허용</string>
+    <string name="permission_guide_title">약한칸 권한 안내</string>
+    <string name="permission_guide_subtitle">약한칸은 아래 권한들을 필요로 합니다.\n서비스 사용 중 앱에서 요청 시 허용해주세요.</string>
+    <string name="permission_required_section">필수 접근 권한</string>
+    <string name="permission_optional_section">선택 접근 권한</string>
+    <string name="permission_notification_name">알림</string>
+    <string name="permission_notification_desc">복약 예정 시각에 맞춰 복용 알림을 표시하고, 알림에서 바로 복용 완료 처리를 하기 위해 반드시 필요합니다.</string>
+    <string name="permission_exact_alarm_name">정확한 알람</string>
+    <string name="permission_exact_alarm_desc">절전(Doze) 모드에서도 정해진 복약 시각에 정확하게 알림을 울리기 위해 반드시 필요합니다.</string>
+    <string name="permission_camera_name">카메라</string>
+    <string name="permission_camera_desc">약 봉투나 처방전을 촬영해 약 이름을 자동으로 인식(OCR)할 때 사용합니다. 허용하지 않아도 직접 입력으로 이용할 수 있습니다.</string>
+    <string name="permission_denied_dialog_title">서비스 이용 알림</string>
+    <string name="permission_denied_dialog_message">필수 권한을 허용해야\n서비스 정상 이용이 가능합니다.\n권한 요청 시 반드시 허용해주세요.</string>
+    <string name="confirm">확인</string>
 </resources>
