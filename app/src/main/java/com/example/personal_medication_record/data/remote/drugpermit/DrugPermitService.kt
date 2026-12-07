@@ -15,4 +15,14 @@ interface DrugPermitService {
         @Query("numOfRows") numOfRows: Int = 3,
         @Query("type") type: String = "json",
     ): Response<DrugPermitResponseDto>
+
+    // 품목기준코드(item_seq)를 알고 있을 때 단건으로 허가 상세정보를 직접 조회한다.
+    @GET("getDrugPrdtPrmsnDtlInq08")
+    suspend fun findByItemSeq(
+        @Query("serviceKey") serviceKey: String,
+        @Query("item_seq") itemSeq: String,
+        @Query("pageNo") pageNo: Int = 1,
+        @Query("numOfRows") numOfRows: Int = 1,
+        @Query("type") type: String = "json",
+    ): Response<DrugPermitResponseDto>
 }

@@ -22,20 +22,56 @@ class DefaultDrugPermitRepository @Inject constructor(
     // Retrofit 호출과 HTTP·연결 오류의 공통 변환을 담당한다.
     private val executor: ApiCallExecutor,
 ) : DrugPermitRepository {
-    // 자동완성이나 낱알 검색에서 선택한 제품을 이름 검색 결과에서 품목코드로 확인해 상세를 반환한다.
+    // 최근 조회한 품목 상세정보를 품목기준코드별로 보관하는 LRU 메모리 캐시
+    private val selectedCache = object : LinkedHashMap<String, DrugPermitDetail>(MAX_SELECTED_CACHE_SIZE, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, DrugPermitDetail>?): Boolean =
+            size > MAX_SELECTED_CACHE_SIZE
+    }
+
+    // 자동완성·낱알 검색·복약 상세에서 선택한 제품을 품목코드 단건 조회(우선)와 캐시로 빠르게 연다.
     override suspend fun findSelected(itemName: String, itemSeq: String): ApiResult<DrugPermitPage> {
-        // 이름 검색 결과의 다음 페이지를 읽을 때마다 증가하는 번호
+        val seq = itemSeq.trim()
+        val query = itemName.trim()
+        if (seq.isEmpty()) return ApiResult.Failure(ApiFailureReason.INVALID_REQUEST)
+
+        cachedDetail(seq)?.let { cached ->
+            return ApiResult.Success(singleItemPage(query.ifEmpty { cached.itemName }, cached))
+        }
+
+        val directResult = withContext(Dispatchers.IO) {
+            val key = when (val lookup = resolveApiKey()) {
+                is ApiKeyLookup.Ready -> lookup.key
+                is ApiKeyLookup.Failed -> return@withContext lookup.error
+            }
+            when (val result = executor.execute { service.findByItemSeq(key, seq, pageNo = 1, numOfRows = 1) }) {
+                is ApiResult.Failure -> result
+                ApiResult.NoContent -> ApiResult.NoContent
+                is ApiResult.Success -> result.data.toResult(query.ifEmpty { seq }, requestedPage = 1, requestedRows = 1)
+            }
+        }
+        when (directResult) {
+            is ApiResult.Success -> {
+                directResult.data.items.forEach(::cacheDetail)
+                val match = directResult.data.items.firstOrNull { it.itemSeq == seq }
+                if (match != null) {
+                    return ApiResult.Success(singleItemPage(query.ifEmpty { match.itemName }, match))
+                }
+            }
+            is ApiResult.Failure -> return directResult
+            ApiResult.NoContent -> Unit
+        }
+
+        if (query.isEmpty()) return ApiResult.NoContent
+
+        // item_seq 직접 조회에서 결과가 비어 있을 때만 기존 이름 기반 페이지 탐색으로 폴백한다.
         var page = 1
-        // 흔한 이름이나 API·로컬 사전 불일치로 품목을 못 찾을 때 요청이 끝없이 이어지지 않도록 상한을 둔다.
         while (page <= MAX_SELECTED_SCAN_PAGES) {
-            when (val result = searchByName(itemName, page, numOfRows = SELECTED_SCAN_ROWS)) {
+            when (val result = searchByName(query, page, numOfRows = SELECTED_SCAN_ROWS)) {
                 is ApiResult.Success -> {
-                    // 이름이 비슷해도 사용자가 고른 품목코드와 같은 결과만 연다.
-                    val match = result.data.items.firstOrNull { it.itemSeq == itemSeq }
+                    val match = result.data.items.firstOrNull { it.itemSeq == seq }
                     if (match != null) {
-                        return ApiResult.Success(result.data.copy(
-                            pageNo = 1, numOfRows = 1, totalCount = 1L, items = listOf(match),
-                        ))
+                        cacheDetail(match)
+                        return ApiResult.Success(singleItemPage(query, match))
                     }
                     if (result.data.pageNo != page || result.data.hasNextPage != true || result.data.items.isEmpty()) {
                         return ApiResult.NoContent
@@ -45,7 +81,6 @@ class DefaultDrugPermitRepository @Inject constructor(
                 else -> return result
             }
         }
-        // 탐색 상한까지 일치하는 품목코드를 찾지 못했다.
         return ApiResult.NoContent
     }
 
@@ -62,22 +97,59 @@ class DefaultDrugPermitRepository @Inject constructor(
         }
 
         // 조회 결과나 화면 항목을 다시 찾을 때 사용하는 키
-        val key = try {
-            keys.getKey()?.trim()?.takeIf { it.isNotEmpty() }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            return@withContext ApiResult.Failure(ApiFailureReason.UNEXPECTED)
-        } ?: return@withContext ApiResult.Failure(ApiFailureReason.MISSING_API_KEY)
+        val key = when (val lookup = resolveApiKey()) {
+            is ApiKeyLookup.Ready -> lookup.key
+            is ApiKeyLookup.Failed -> return@withContext lookup.error
+        }
 
         when (/* API 호출을 실행한 뒤 분류한 성공 또는 실패 결과 */ val result = executor.execute { service.searchByName(key, query, pageNo, numOfRows) }) {
             is ApiResult.Failure -> result
             ApiResult.NoContent -> ApiResult.Failure(ApiFailureReason.EMPTY_RESPONSE)
-            is ApiResult.Success -> result.data.toResult(query, pageNo, numOfRows)
+            is ApiResult.Success -> result.data.toResult(query, pageNo, numOfRows).also { parsed ->
+                if (parsed is ApiResult.Success) {
+                    parsed.data.items.forEach(::cacheDetail)
+                }
+            }
         }
+    }
+
+    private suspend fun resolveApiKey(): ApiKeyLookup = try {
+        val key = keys.getKey()?.trim()?.takeIf { it.isNotEmpty() }
+        if (key != null) {
+            ApiKeyLookup.Ready(key)
+        } else {
+            ApiKeyLookup.Failed(ApiResult.Failure(ApiFailureReason.MISSING_API_KEY))
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        ApiKeyLookup.Failed(ApiResult.Failure(ApiFailureReason.UNEXPECTED))
+    }
+
+    private fun cachedDetail(itemSeq: String): DrugPermitDetail? = synchronized(selectedCache) {
+        selectedCache[itemSeq]
+    }
+
+    private fun cacheDetail(detail: DrugPermitDetail) = synchronized(selectedCache) {
+        selectedCache[detail.itemSeq] = detail
+    }
+
+    private fun singleItemPage(query: String, item: DrugPermitDetail) = DrugPermitPage(
+        query = query,
+        pageNo = 1,
+        numOfRows = 1,
+        totalCount = 1L,
+        items = listOf(item),
+    )
+
+    private sealed interface ApiKeyLookup {
+        data class Ready(val key: String) : ApiKeyLookup
+        data class Failed(val error: ApiResult.Failure) : ApiKeyLookup
     }
 }
 
+// 품목코드별 상세정보 메모리 캐시 최대 보관 건수
+private const val MAX_SELECTED_CACHE_SIZE = 30
 // 선택 품목을 찾기 위해 이름 검색 결과를 넘겨 볼 최대 페이지 수
 private const val MAX_SELECTED_SCAN_PAGES = 5
 // 선택 품목 탐색에서 한 페이지에 요청할 항목 수. 최대 100건까지 확인한다.
