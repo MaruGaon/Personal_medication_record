@@ -329,6 +329,8 @@
     <string name="reminder_title">%1$s 복용 시간이에요.</string>
     <string name="reminder_compact_title">%2$s 복용 예정 · %1$s.</string>
     <string name="reminder_body">예정 시각은 %1$s이에요.\n복용 후 복용 완료를 눌러 주세요.</string>
+    <string name="reminder_low_supply_title">%1$s 남은 기간 안내</string>
+    <string name="reminder_low_supply_body">%1$s %2$d일 치 남았습니다.</string>
     <string name="reminder_notification_permission_help">복약 알림을 받으려면 알림을 허용해 주세요.</string>
     <string name="reminder_exact_permission_help">정확한 알람을 허용하면 복약 예정 시각에 더 가깝게 알림을 받을 수 있어요.</string>
     <string name="reminder_enable_notifications">알림 허용</string>

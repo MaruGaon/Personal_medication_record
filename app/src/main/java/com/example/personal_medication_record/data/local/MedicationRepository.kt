@@ -93,8 +93,13 @@ class MedicationRepository @Inject constructor(
         reminders.refresh(restoreNotifications = restoreNotifications, reconcile = true)
 
     // HomeViewModel이 오늘 카드의 복용 버튼을 누른 시각과 상태를 저장할 때 호출한다. DB 반영 후 알림을 갱신한다.
-    suspend fun setTaken(recordId: Long, taken: Boolean, changedAt: Long = System.currentTimeMillis()) = writeSchedule {
-        dao.setTakenAndReconcile(recordId, taken, changedAt)
+    suspend fun setTaken(recordId: Long, taken: Boolean, changedAt: Long = System.currentTimeMillis()) {
+        writeSchedule {
+            dao.setTakenAndReconcile(recordId, taken, changedAt)
+        }
+        if (taken) {
+            reminders.notifyLowSupplyIfNeeded(recordId, com.example.personal_medication_record.domain.medication.MedicationSchedule.dateAt(changedAt))
+        }
     }
 
     // HomeViewModel의 삭제 확인 이후 호출한다. 회차를 기준으로 묶음을 보관 처리하고 취소된 일정의 알림을 제거한다.
@@ -112,6 +117,7 @@ class MedicationRepository @Inject constructor(
         reminders.withScheduleLock {
             dao.completeFromReminder(recordId, tappedAt, tappedDate, System.currentTimeMillis())
         }
+        reminders.notifyLowSupplyIfNeeded(recordId, tappedDate)
         // refresh()도 같은 refreshLock을 사용하므로 락을 해제한 뒤 동기적으로 완료까지 대기한다.
         if (requestRefresh) reminders.refresh()
     }

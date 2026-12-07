@@ -25,10 +25,13 @@ import com.example.personal_medication_record.R
 import com.example.personal_medication_record.data.local.MedicationScheduleWorker
 import com.example.personal_medication_record.data.local.dao.MedicationDao
 import com.example.personal_medication_record.data.local.entity.IntakeRecordEntity
+import com.example.personal_medication_record.domain.medication.MedicationRegistration
 import com.example.personal_medication_record.domain.medication.MedicationSchedule
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.text.SimpleDateFormat
 import java.util.Locale
+import java.util.TimeZone
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -53,6 +56,12 @@ private const val RepeatMaxTextSize = 24
 private const val RepeatCountPrefix = "repeat_count:"
 // 복약 회차별 태그와 함께 쓰는 알림 번호
 private const val NotificationId = 1
+// 남은 복용 일수 안내 알림에 사용하는 별도 알림 번호
+private const val LowSupplyNotificationId = 2
+// 남은 복용 일수 안내를 보낼 기준 일수
+private val LowSupplyAlertDays = setOf(7L, 3L, 1L)
+// 남은 복용 일수 중복 알림 방지를 위한 설정 키 접두부
+private const val LowSupplyNotifiedPrefix = "low_supply:"
 // 마지막으로 일정을 보충한 날짜를 저장하는 설정 키
 private const val ReconciledDate = "last_reconciled_date"
 
@@ -111,6 +120,37 @@ class MedicationReminderScheduler @Inject constructor(
     // 알림용 목록을 읽은 뒤 표시하기까지 다른 곳에서 해당 목록을 변경하지 않도록 한다.
     internal suspend fun <T> withScheduleLock(change: suspend () -> T): T =
         refreshLock.withLock { change() }
+
+    // 복용 완료 직후 남은 복용 기간이 7·3·1일이면 해당 약의 남은 일수 안내 알림을 추가로 표시한다.
+    internal suspend fun notifyLowSupplyIfNeeded(recordId: Long, today: String) = withContext(Dispatchers.IO) {
+        try {
+            if (!canPostNotifications()) return@withContext
+            val record = dao.getIntake(recordId)?.record ?: return@withContext
+            if (record.takenAt == null || record.cancelledAt != null) return@withContext
+            val overview = dao.getScheduleOverview(recordId, today) ?: return@withContext
+            if (overview.deletedAt != null) return@withContext
+            if (overview.supplyDays == null || overview.supplyDays == MedicationRegistration.ONGOING_SUPPLY_DAYS) {
+                return@withContext
+            }
+            if (overview.totalIntakeCount?.let { overview.completedIntakeCount >= it } == true) {
+                return@withContext
+            }
+            val lastPendingDate = overview.lastPendingDate ?: return@withContext
+            val remainingDays = remainingCalendarDays(today, lastPendingDate) ?: return@withContext
+            if (remainingDays !in LowSupplyAlertDays) return@withContext
+
+            val notifiedKey = "$LowSupplyNotifiedPrefix${record.groupId}:$remainingDays"
+            if (preferences.getString(notifiedKey, null) == lastPendingDate) return@withContext
+
+            ensureChannel()
+            showLowSupplyNotification(record.groupId, record.groupNameSnapshot, remainingDays)
+            preferences.edit { putString(notifiedKey, lastPendingDate) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w("MedicationReminder", "Could not show low supply notification", error)
+        }
+    }
 
     // Room에서 기준일의 미복용 회차를 읽어 알림을 표시하거나 취소한다. 자정 보충과 다음 알림 시각을 계산하며 동시에 한 갱신만 실행한다.
     suspend fun refresh(restoreNotifications: Boolean = false, reconcile: Boolean = false) = withContext(Dispatchers.IO) {
@@ -362,11 +402,47 @@ class MedicationReminderScheduler @Inject constructor(
     // 같은 회차의 반복 알림을 교체하거나 취소할 때 사용하는 고유 태그를 만든다.
     private fun notificationTag(recordId: Long) = "$TagPrefix$recordId"
 
+    // 남은 복용 기간(7·3·1일) 안내 알림을 표시한다. 기존 복약 알림과 태그·ID를 분리해 자동 취소되지 않도록 한다.
+    @SuppressLint("MissingPermission")
+    private fun showLowSupplyNotification(groupId: Long, medicationName: String, remainingDays: Long) {
+        val openApp = PendingIntent.getActivity(
+            context, 0, Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        val title = context.getString(R.string.reminder_low_supply_title, medicationName)
+        val body = context.getString(R.string.reminder_low_supply_body, medicationName, remainingDays)
+        val notification = NotificationCompat.Builder(context, ChannelId)
+            .setSmallIcon(R.drawable.ic_medication_reminder)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(openApp)
+            .build()
+        notifications.notify("$LowSupplyTagPrefix$groupId", LowSupplyNotificationId, notification)
+    }
+
+    // DST 오차 없이 오늘과 마지막 예정일 사이의 남은 달력 일수를 계산한다.
+    private fun remainingCalendarDays(today: String, lastDate: String): Long? {
+        val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+            isLenient = false
+        }
+        val start = dateFormat.parse(today) ?: return null
+        val end = dateFormat.parse(lastDate) ?: return null
+        return TimeUnit.MILLISECONDS.toDays(end.time - start.time)
+    }
+
     companion object {
         // 안드로이드에서 복약 알림을 분류하는 채널 ID
         const val ChannelId = "medication_reminders"
         // 다른 알림과 복약 알림을 구분하는 태그 접두부
         private const val TagPrefix = "medication:"
+        // 남은 복용 기간 안내 알림에 사용하는 별도 태그 접두부
+        private const val LowSupplyTagPrefix = "medication_low_supply:"
         // 당일 알림과 재알림을 확인하는 브로드캐스트 동작 값
         internal const val ActionRefresh = "com.example.personal_medication_record.action.REFRESH_MEDICATION_REMINDERS"
         // 다음 날짜의 첫 복약 알림 시각에 보내는 브로드캐스트 동작 값
