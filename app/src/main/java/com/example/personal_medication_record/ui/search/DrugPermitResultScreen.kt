@@ -566,6 +566,8 @@ private fun formatPermitDate(date: String): String =
 
 // 마크업 태그
 private val markupTag = Regex("""</?[a-zA-Z][a-zA-Z0-9:_-]*(?=[\s/>])[^>]*>""")
+// 한글(HWP) 메타데이터 등 허가사항 원문에 섞인 HTML 주석을 찾는 패턴
+private val htmlComment = Regex("""<!--.*?-->""", RegexOption.DOT_MATCHES_ALL)
 // 일반 문장이나 XML 파싱 결과에 남은 HTML 이름·숫자 문자 참조를 찾는다.
 private val permitEntity = Regex("""&(?:[A-Za-z][A-Za-z0-9]*|#[0-9]+|#[xX][0-9a-fA-F]+);""")
 // 이스케이프된 닫는 꺾쇠 문자를 찾는 패턴
@@ -600,12 +602,12 @@ private fun String.toDocumentBlocks(): List<PermitDocumentBlock> {
     // 원본에서 읽은 입력 데이터
     val source = trim()
     // 상세 화면에서 현재 열어 읽는 효능·용법·주의사항 구분.
-    val document = if (source.startsWith("\\u003c", ignoreCase = true)) {
+    val document = (if (source.startsWith("\\u003c", ignoreCase = true)) {
         source.replace(escapedMarkupOpen, "<").replace(escapedMarkupEnd, ">")
             .replace("\\\"", "\"").replace("\\r\\n", "\n").replace("\\n", "\n").replace("\\r", "\n")
     } else {
         source
-    }
+    }).stripHtmlComments()
     // Tables can be plain HTML or fragments inside XML CDATA. Reserve their positions
     // before extracting prose so blank cells and line breaks survive HTML conversion.
     val tables = mutableListOf<PermitDocumentBlock>()
@@ -645,7 +647,7 @@ private fun String.toDocumentBlocks(): List<PermitDocumentBlock> {
 
 // 허가사항 원문이나 파싱 실패 시 대체 본문에서 읽을 문단을 추린다.
 private fun String.toParagraphs(): List<PermitDocumentBlock.Paragraph> =
-    decodePermitEntities().lineSequence().map(String::trim)
+    decodePermitEntities().stripHtmlComments().lineSequence().map(String::trim)
         .filter { it.isNotEmpty() }.map { PermitDocumentBlock.Paragraph(it) }.toList()
 
 // 허가사항의 표 구간을 화면이 그릴 행·셀 구조로 변환한다.
@@ -686,7 +688,11 @@ private fun String.toPermitTable(): PermitDocumentBlock {
 }
 
 // 허가사항 표 셀 안의 마크업을 정리해 표시할 텍스트를 만든다.
-private fun String.toCellText(): String = toHtmlText().decodePermitEntities().trim()
+private fun String.toCellText(): String = toHtmlText().decodePermitEntities().stripHtmlComments().trim()
+
+// 원문이나 엔티티 디코딩 결과에 남은 HTML 주석(<!--[data-hwpjson]...--> 등)을 제거한다.
+private fun String.stripHtmlComments(): String =
+    if (contains("<!--")) htmlComment.replace(this, "") else this
 
 // 제품 식별자와 문서 구조는 원문으로 두고, 화면에 바로 표시하는 필드만 정리한다.
 private fun DrugPermitDetail.decodeDisplayFields(): DrugPermitDetail = copy(
