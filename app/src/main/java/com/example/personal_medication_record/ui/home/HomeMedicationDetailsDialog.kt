@@ -1,6 +1,7 @@
 package com.example.personal_medication_record.ui.home
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -43,13 +45,24 @@ internal fun HomeMedicationDetailsDialog(
     onDismiss: () -> Unit,
     onEdit: () -> Unit,
     canEdit: Boolean = !medication.isArchived,
+    searchableMedicines: Map<String, MedicationDetailSearchTarget> = emptyMap(),
+    onOpenDrugDetail: ((String, String?) -> Unit)? = null,
 ) {
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Box(Modifier.padding(horizontal = 20.dp, vertical = 24.dp)) {
-            HomeMedicationDetailsCard(medication, schedule, isLoading, canEdit, onDismiss, onEdit)
+            HomeMedicationDetailsCard(
+                medication = medication,
+                schedule = schedule,
+                isLoading = isLoading,
+                canEdit = canEdit,
+                searchableMedicines = searchableMedicines,
+                onDismiss = onDismiss,
+                onEdit = onEdit,
+                onOpenDrugDetail = onOpenDrugDetail,
+            )
         }
     }
 }
@@ -61,8 +74,10 @@ private fun HomeMedicationDetailsCard(
     schedule: MedicationScheduleDetails?,
     isLoading: Boolean,
     canEdit: Boolean,
+    searchableMedicines: Map<String, MedicationDetailSearchTarget>,
     onDismiss: () -> Unit,
     onEdit: () -> Unit,
+    onOpenDrugDetail: ((String, String?) -> Unit)?,
 ) {
     // 일정 조회 중이거나 조회할 데이터가 없을 때 표시할 안내.
     val placeholder = stringResource(
@@ -158,16 +173,44 @@ private fun HomeMedicationDetailsCard(
                                     style = typography.bodyMedium)
                             }
                             medication.detailItems.forEach { item ->
+                                val searchTarget = searchableMedicines[item.name.trim()]
+                                val openDetail = onOpenDrugDetail
+                                val canOpenDetail = searchTarget != null && openDetail != null
+                                val rowModifier = if (searchTarget != null && openDetail != null) {
+                                    Modifier.fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .clickable(
+                                            role = Role.Button,
+                                            onClickLabel = stringResource(R.string.home_details_open_drug_info),
+                                        ) { openDetail(searchTarget.query, searchTarget.itemSeq) }
+                                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                                } else {
+                                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)
+                                }
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = rowModifier,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text(item.name, modifier = Modifier.weight(1f), style = typography.bodyMedium)
+                                    Text(
+                                        text = item.name,
+                                        modifier = Modifier.weight(1f),
+                                        style = typography.bodyMedium,
+                                        color = if (canOpenDetail) accentInk else colors.onSurface,
+                                        fontWeight = if (canOpenDetail) FontWeight.Medium else FontWeight.Normal,
+                                    )
                                     Surface(color = accentBackground, contentColor = colors.onSurface,
                                         shape = RoundedCornerShape(12.dp)) {
                                         Text(item.doseLabel, style = typography.labelLarge,
                                             modifier = Modifier.widthIn(max = 96.dp).padding(horizontal = 10.dp, vertical = 5.dp))
+                                    }
+                                    if (canOpenDetail) {
+                                        Text(
+                                            text = stringResource(R.string.chevron),
+                                            color = accentInk,
+                                            style = typography.titleMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
                                     }
                                 }
                             }
@@ -210,8 +253,10 @@ private fun HomeMedicationDetailsDialogPreview() {
             schedule = MedicationScheduleDetails("2026년 11월 3일 (화)", "5일 · 2026년 11월 13일 (금)까지"),
             isLoading = false,
             canEdit = true,
+            searchableMedicines = mapOf("감기약" to MedicationDetailSearchTarget("감기약", "200000001")),
             onDismiss = {},
             onEdit = {},
+            onOpenDrugDetail = { _, _ -> },
         )
     }
 }

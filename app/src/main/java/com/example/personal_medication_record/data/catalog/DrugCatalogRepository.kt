@@ -84,6 +84,16 @@ class DrugCatalogRepository @Inject constructor(
         }
     }
 
+    // 복약 상세 등에서 구성약 이름이 약품 사전에 정확히 일치하는지 조회한다.
+    override suspend fun exactMatches(query: String): List<CatalogMedication> {
+        if (query.isBlank()) return emptyList()
+        val matcher = matcher()
+        return withContext(Dispatchers.Default) {
+            val job = currentCoroutineContext()
+            matcher.exactMatches(query) { job.ensureActive() }
+        }
+    }
+
     // OCR로 읽은 제품명에 대해 한 이름 그룹의 정확 일치 또는 유사 후보를 반환한다.
     override suspend fun candidates(text: String): List<MedicationCandidateGroup> {
         // 카탈로그 후보 검색에 사용할 OCR 약 이름 줄.

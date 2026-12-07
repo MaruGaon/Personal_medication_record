@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.personal_medication_record.R
 import com.example.personal_medication_record.data.local.MedicationRepository
+import com.example.personal_medication_record.domain.catalog.MedicationNameSearch
 import com.example.personal_medication_record.domain.medication.MedicationDateBounds
 import com.example.personal_medication_record.domain.medication.MedicationOccurrence
 import com.example.personal_medication_record.domain.medication.MedicationRegistration
@@ -53,6 +54,8 @@ import kotlin.time.Duration.Companion.milliseconds
 class HomeViewModel @Inject constructor(
     // 홈의 Room 조회와 복용 상태 저장·삭제를 수행하는 저장소.
     private val repository: MedicationRepository,
+    // 복약 상세 팝업의 구성 약이 약품 사전에 있는지 확인하는 검색 계약.
+    private val medicationNameSearch: MedicationNameSearch,
     // 저장된 상태
     private val savedState: SavedStateHandle,
     // 안드로이드 리소스와 시스템 서비스에 접근하는 컨텍스트
@@ -333,6 +336,37 @@ class HomeViewModel @Inject constructor(
         } catch (error: Exception) {
             Log.e("HomeMedication", "Could not load medication schedule details", error)
             unavailableDetails
+        }
+    }
+
+    // 복약 상세 팝업의 구성 약 중 약품 사전에 정확히 일치하는 약만 상세 검색 대상으로 반환한다.
+    suspend fun findSearchableMedicines(names: List<String>): Map<String, MedicationDetailSearchTarget> {
+        val uniqueNames = names.asSequence().map { it.trim() }.filter { it.isNotEmpty() }.distinct().toList()
+        if (uniqueNames.isEmpty()) return emptyMap()
+        return try {
+            buildMap {
+                for (name in uniqueNames) {
+                    val matches = medicationNameSearch.exactMatches(name)
+                    if (matches.isEmpty()) continue
+                    val target = if (matches.size == 1) {
+                        MedicationDetailSearchTarget(matches[0].name, matches[0].itemSeq)
+                    } else {
+                        val exactRaw = matches.filter { it.name.trim() == name }
+                        if (exactRaw.size == 1) {
+                            MedicationDetailSearchTarget(exactRaw[0].name, exactRaw[0].itemSeq)
+                        } else {
+                            val searchName = matches[0].name.substringBefore('(').trim().ifEmpty { matches[0].name }
+                            MedicationDetailSearchTarget(searchName, null)
+                        }
+                    }
+                    put(name, target)
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w("HomeMedication", "Could not resolve searchable medicines from catalog", error)
+            emptyMap()
         }
     }
 

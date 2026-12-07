@@ -106,6 +106,27 @@ class DrugNameMatcher private constructor(
         return (exact + prefix + contains).distinctBy { it.itemSeq }.take(limit)
     }
 
+    // 입력한 약 이름이 사전의 공식 제품명 또는 표시명과 정확히 일치하는 품목 목록을 이진 탐색으로 조회한다.
+    fun exactMatches(text: String, checkCancelled: () -> Unit = {}): List<CatalogMedication> {
+        // 입력값을 사전 패턴과 같은 규칙으로 정규화한 비교 키.
+        val query = DrugNameText.searchKey(text)
+        if (query.length < 2 || query.length > 120) return emptyList()
+        var low = 0
+        var high = patternOrder.lastIndex
+        while (low <= high) {
+            checkCancelled()
+            val mid = (low + high) ushr 1
+            val patternIndex = patternOrder[mid]
+            val comparison = patterns[patternIndex].compareTo(query)
+            when {
+                comparison < 0 -> low = mid + 1
+                comparison > 0 -> high = mid - 1
+                else -> return targets[patternIndex].map { medicines[it] }.distinctBy { it.itemSeq }
+            }
+        }
+        return emptyList()
+    }
+
     // OCR 텍스트를 줄별로 검색해 숫자·용량 경계까지 맞는 약을 확정하고 모호한 이름을 별도로 반환한다.
     fun find(text: String, checkCancelled: () -> Unit = {}): CatalogMatch {
         data class Hit(/* 약품 사전에서 사용하는 시작 */ val start: Int, /* 약품 사전에서 사용하는 종료 */ val end: Int, /* 현재 문자열에서 비교하거나 해석할 패턴 */ val pattern: Int)

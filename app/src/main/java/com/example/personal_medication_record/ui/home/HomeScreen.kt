@@ -77,6 +77,8 @@ fun HomeScreen(
     reminderPermissionNotice: (@Composable () -> Unit)? = null,
     onDatePicked: (DateSelectorItem) -> Unit = onDateSelected,
     loadMedicationScheduleDetails: (suspend (Long) -> MedicationScheduleDetails)? = null,
+    findSearchableMedicines: (suspend (List<String>) -> Map<String, MedicationDetailSearchTarget>)? = null,
+    onOpenDrugDetail: ((String, String?) -> Unit)? = null,
 ) {
     // 상세 팝업을 열어 둔 선택 날짜의 복약 카드 ID.
     var detailsId by rememberSaveable(uiState.selectedDateKey) { mutableStateOf<String?>(null) }
@@ -242,6 +244,17 @@ fun HomeScreen(
                 value = loadMedicationScheduleDetails(recordId)
             }
         }
+        // 구성 약 중 약품 사전에 존재하는 항목만 상세 정보 화면 이동 대상으로 조회한다.
+        val detailNames = remember(medication.detailItems) { medication.detailItems.map { it.name } }
+        val searchableMedicines by produceState<Map<String, MedicationDetailSearchTarget>>(
+            emptyMap(), detailNames, findSearchableMedicines,
+        ) {
+            value = if (findSearchableMedicines != null && detailNames.isNotEmpty()) {
+                findSearchableMedicines(detailNames)
+            } else {
+                emptyMap()
+            }
+        }
         // 선택 날짜가 오늘 이후이고 보관(삭제)된 약이 아닐 때만 수정·삭제를 허용한다.
         val canModify = uiState.canModifyMedications && !medication.isArchived
         HomeMedicationDetailsDialog(
@@ -249,6 +262,7 @@ fun HomeScreen(
             schedule = schedule,
             isLoading = schedule == null && recordId != null && loadMedicationScheduleDetails != null,
             canEdit = canModify,
+            searchableMedicines = searchableMedicines,
             onDismiss = { detailsId = null },
             onEdit = {
                 if (canModify) {
@@ -256,6 +270,7 @@ fun HomeScreen(
                     onEditMedication(medication)
                 }
             },
+            onOpenDrugDetail = onOpenDrugDetail,
         )
     }
 

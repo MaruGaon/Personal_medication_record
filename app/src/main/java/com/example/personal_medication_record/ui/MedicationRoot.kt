@@ -66,6 +66,7 @@ fun MedicationRoot(
         onHistoryDateSelected = homeViewModel::openHistoryDate,
         onTakenChanged = homeViewModel::setTaken,
         loadMedicationScheduleDetails = homeViewModel::loadMedicationScheduleDetails,
+        findSearchableMedicines = homeViewModel::findSearchableMedicines,
         snackbarHostState = snackbar,
         historyUiState = history,
         onHistoryMonthChanged = historyViewModel::selectMonth,

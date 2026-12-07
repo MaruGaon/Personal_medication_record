@@ -63,6 +63,9 @@ data class MedicationUiItem(
 
 data class MedicationDetailItem(val name: String, val doseLabel: String)
 
+/** 복약 상세 팝업에서 약 상세 정보 화면으로 연결할 사전 매칭 결과. */
+data class MedicationDetailSearchTarget(val query: String, val itemSeq: String?)
+
 /** 상세 팝업에서 조회가 끝난 뒤 표시할 복용 시작일과 남은 기간. */
 data class MedicationScheduleDetails(val firstTakenDate: String, val remainingPeriod: String)
 

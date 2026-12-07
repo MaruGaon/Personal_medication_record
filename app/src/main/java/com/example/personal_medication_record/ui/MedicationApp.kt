@@ -31,6 +31,7 @@ import com.example.personal_medication_record.ui.history.HistoryUiState
 import com.example.personal_medication_record.ui.home.HomeRecordScrollRequest
 import com.example.personal_medication_record.ui.home.HomeScreen
 import com.example.personal_medication_record.ui.home.HomeUiState
+import com.example.personal_medication_record.ui.home.MedicationDetailSearchTarget
 import com.example.personal_medication_record.ui.home.MedicationForm
 import com.example.personal_medication_record.ui.home.MedicationScheduleDetails
 import com.example.personal_medication_record.ui.home.MedicationUiItem
@@ -77,11 +78,14 @@ fun MedicationApp(
     onDatePicked: (DateSelectorItem) -> Unit = onDateSelected,
     onHistoryDateSelected: ((String) -> Unit)? = null,
     loadMedicationScheduleDetails: (suspend (Long) -> MedicationScheduleDetails)? = null,
+    findSearchableMedicines: (suspend (List<String>) -> Map<String, MedicationDetailSearchTarget>)? = null,
 ) {
     // 약 추가 화면이 열려 있는지 여부
     var addingMedication by rememberSaveable { mutableStateOf(false) }
     // 약 수정 화면에서 열어 둔 복약 회차 ID
     var editingRecordId by rememberSaveable { mutableStateOf<Long?>(null) }
+    // 홈 복약 상세 팝업에서 열어 둔 약 허가 상세정보 요청(제품명, 품목기준코드)
+    var homeDrugPermitRequest by rememberSaveable { mutableStateOf<Pair<String, String?>?>(null) }
     // 선택한 탭
     var selectedTab by rememberSaveable { mutableStateOf(MainTab.HOME) }
     // 검색 페이지
@@ -96,16 +100,17 @@ fun MedicationApp(
     }
     // 검색 탭 위에 약 이름 입력 팝업을 표시할지 여부
     val showDrugNameDialog = selectedTab == MainTab.SEARCH && activeSearchPage == null &&
-        drugNameQuery != null && !addingMedication && editingRecordId == null
+        drugNameQuery != null && !addingMedication && editingRecordId == null && homeDrugPermitRequest == null
     // 탭을 옮겨도 이전 화면의 저장 가능한 상태를 유지하는 객체
     val tabStateHolder = rememberSaveableStateHolder()
     // 홈 복약 목록의 세로 스크롤 상태
     val homeListState = rememberLazyListState()
-    BackHandler(enabled = !addingMedication && editingRecordId == null && activeSearchPage == null && selectedTab != MainTab.HOME) {
+    BackHandler(enabled = !addingMedication && editingRecordId == null && homeDrugPermitRequest == null && activeSearchPage == null && selectedTab != MainTab.HOME) {
         selectedTab = MainTab.HOME
         onDestinationSelected(MainTab.HOME)
     }
     BackHandler(enabled = addingMedication) { addingMedication = false }
+    BackHandler(enabled = homeDrugPermitRequest != null) { homeDrugPermitRequest = null }
     // 닫기 검색 페이지
     val closeSearchPage = {
         drugNameRequest = null
@@ -120,7 +125,7 @@ fun MedicationApp(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { snackbarHostState?.let { SnackbarHost(it) } },
         bottomBar = {
-            if (!addingMedication && editingRecordId == null && activeSearchPage == null) {
+            if (!addingMedication && editingRecordId == null && homeDrugPermitRequest == null && activeSearchPage == null) {
                 FloatingBottomNavigationBar(
                     selectedTab = selectedTab,
                     onTabSelected = { tab ->
@@ -146,6 +151,14 @@ fun MedicationApp(
                 onBack = { editingRecordId = null },
                 onSaved = { onMedicationUpdated(); editingRecordId = null },
                 modifier = Modifier.padding(padding),
+            )
+        } else if (homeDrugPermitRequest != null) {
+            val (name, itemSeq) = requireNotNull(homeDrugPermitRequest)
+            DrugPermitResultScreen(
+                query = name,
+                onBack = { homeDrugPermitRequest = null },
+                modifier = Modifier.padding(padding),
+                preferredItemSeq = itemSeq,
             )
         } else if (activeSearchPage == SearchPage.NAME) {
             // 확정한 제품명과 상세 결과를 구분할 품목기준코드
@@ -177,6 +190,8 @@ fun MedicationApp(
                         onRetry = onHomeRetry,
                         onTakenChanged = onTakenChanged,
                         loadMedicationScheduleDetails = loadMedicationScheduleDetails,
+                        findSearchableMedicines = findSearchableMedicines,
+                        onOpenDrugDetail = { name, itemSeq -> homeDrugPermitRequest = name to itemSeq },
                         onTodayClick = onTodayClick,
                         onDateScrollRequestHandled = onDateScrollRequestHandled,
                         onRecordScrollRequestHandled = onRecordScrollRequestHandled,
