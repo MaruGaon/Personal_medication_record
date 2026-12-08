@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
@@ -53,7 +52,6 @@ import com.example.personal_medication_record.R
 import com.example.personal_medication_record.ui.home.MedicationUiItem
 
 // 홈에 약 회차 한 개를 표시한다. 탭으로 복용 상태 변경, 길게 눌러 상세, 오른쪽 밀기로 삭제 확인을 연결한다.
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 internal fun MedicationCard(
     medication: MedicationUiItem,
@@ -172,12 +170,16 @@ private fun MedicationCardSurface(
                                 append(" · $remaining")
                             }
                         }
-                        if (medication.isTaken) medication.takenTimeLabel?.let { time ->
-                            withStyle(SpanStyle(color = statusColor, fontSize = 12.sp, fontWeight = FontWeight.Medium)) {
-                                append(" · $time")
-                            }
-                        }
                     }, lineHeight = 18.sp)
+                    if (medication.isTaken) medication.takenTimeLabel?.let { time ->
+                        Text(
+                            text = time,
+                            color = statusColor,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            lineHeight = 16.sp,
+                        )
+                    }
                 }
                 Surface(color = statusBackground, shape = RoundedCornerShape(14.dp)) {
                     Row(Modifier.padding(horizontal = 10.dp, vertical = 12.dp),

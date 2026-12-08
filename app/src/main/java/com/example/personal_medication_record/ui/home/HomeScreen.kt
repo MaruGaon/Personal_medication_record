@@ -246,7 +246,7 @@ fun HomeScreen(
         }
         // 구성 약 중 약품 사전에 존재하는 항목만 상세 정보 화면 이동 대상으로 조회한다.
         val detailNames = remember(medication.detailItems) { medication.detailItems.map { it.name } }
-        val searchableMedicines by produceState<Map<String, MedicationDetailSearchTarget>>(
+        val searchableMedicines by produceState(
             emptyMap(), detailNames, findSearchableMedicines,
         ) {
             value = if (findSearchableMedicines != null && detailNames.isNotEmpty()) {

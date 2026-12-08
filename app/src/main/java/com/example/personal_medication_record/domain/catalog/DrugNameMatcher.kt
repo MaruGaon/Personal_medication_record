@@ -110,7 +110,7 @@ class DrugNameMatcher private constructor(
     fun exactMatches(text: String, checkCancelled: () -> Unit = {}): List<CatalogMedication> {
         // 입력값을 사전 패턴과 같은 규칙으로 정규화한 비교 키.
         val query = DrugNameText.searchKey(text)
-        if (query.length < 2 || query.length > 120) return emptyList()
+        if (query.length !in 2..120) return emptyList()
         var low = 0
         var high = patternOrder.lastIndex
         while (low <= high) {

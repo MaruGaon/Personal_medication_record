@@ -174,15 +174,14 @@ private fun HomeMedicationDetailsCard(
                             }
                             medication.detailItems.forEach { item ->
                                 val searchTarget = searchableMedicines[item.name.trim()]
-                                val openDetail = onOpenDrugDetail
-                                val canOpenDetail = searchTarget != null && openDetail != null
-                                val rowModifier = if (searchTarget != null && openDetail != null) {
+                                val canOpenDetail = searchTarget != null && onOpenDrugDetail != null
+                                val rowModifier = if (searchTarget != null && onOpenDrugDetail != null) {
                                     Modifier.fillMaxWidth()
                                         .heightIn(min = 48.dp)
                                         .clickable(
                                             role = Role.Button,
                                             onClickLabel = stringResource(R.string.home_details_open_drug_info),
-                                        ) { openDetail(searchTarget.query, searchTarget.itemSeq) }
+                                        ) { onOpenDrugDetail(searchTarget.query, searchTarget.itemSeq) }
                                         .padding(horizontal = 14.dp, vertical = 10.dp)
                                 } else {
                                     Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)

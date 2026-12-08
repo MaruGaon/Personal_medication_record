@@ -405,7 +405,7 @@ class HomeViewModel @Inject constructor(
         val changedAt = System.currentTimeMillis()
         if (selectedDate.value != MedicationSchedule.dateAt(changedAt)) return
         if (recordId in deletingRecords || recordId in changingRecords.value) return
-        changingRecords.value = changingRecords.value + recordId
+        changingRecords.value += recordId
         viewModelScope.launch {
             try {
                 recordActions.withLock { repository.setTaken(recordId, taken, changedAt) }
@@ -417,7 +417,7 @@ class HomeViewModel @Inject constructor(
                     context.getString(R.string.home_change_status_unavailable)
                 } else context.getString(R.string.home_change_status_error)
             } finally {
-                changingRecords.value = changingRecords.value - recordId
+                changingRecords.value -= recordId
             }
         }
     }
@@ -507,7 +507,10 @@ private fun Context.remainingPeriodLabel(today: String, lastDate: String): Strin
 
 // 홈 카드 하단 용량·종류 뒤에 붙일 짧은 남은 기간 문구를 만든다.
 private fun Context.homeCardRemainingLabel(today: String, period: GroupRemainingPeriod): String? {
-    if (period.supplyDays == null || period.supplyDays == MedicationRegistration.ONGOING_SUPPLY_DAYS) return null
+    if (period.supplyDays == MedicationRegistration.ONGOING_SUPPLY_DAYS) {
+        return getString(R.string.home_details_period_ongoing)
+    }
+    if (period.supplyDays == null) return null
     if (period.totalIntakeCount?.let { period.completedIntakeCount >= it } == true) return null
     val lastDate = period.lastPendingDate ?: return null
     if (lastDate == today) return getString(R.string.home_details_period_today)
