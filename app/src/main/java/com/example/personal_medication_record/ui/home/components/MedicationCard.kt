@@ -167,6 +167,11 @@ private fun MedicationCardSurface(
                         withStyle(SpanStyle(color = Color(0xFF647084), fontSize = 14.sp)) {
                             append(medication.doseLabel)
                         }
+                        medication.remainingPeriodLabel?.let { remaining ->
+                            withStyle(SpanStyle(color = Color(0xFF647084), fontSize = 13.sp, fontWeight = FontWeight.Medium)) {
+                                append(" · $remaining")
+                            }
+                        }
                         if (medication.isTaken) medication.takenTimeLabel?.let { time ->
                             withStyle(SpanStyle(color = statusColor, fontSize = 12.sp, fontWeight = FontWeight.Medium)) {
                                 append(" · $time")

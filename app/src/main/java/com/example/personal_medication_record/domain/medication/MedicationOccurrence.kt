@@ -43,5 +43,14 @@ data class MedicationScheduleOverview(
     val deletedAt: Long?,
 )
 
+/** 홈 카드에 남은 복용 일수를 표시하기 위한 활성 약 묶음별 일정 요약. */
+data class GroupRemainingPeriod(
+    val groupId: Long,
+    val supplyDays: Int?,
+    val totalIntakeCount: Int?,
+    val completedIntakeCount: Int,
+    val lastPendingDate: String?,
+)
+
 /** 취소되지 않은 실제 복약 회차의 첫 날짜와 마지막 날짜. */
 data class MedicationDateBounds(/* 첫 날짜 */ val firstDate: String? = null, /* 마지막 날짜 */ val lastDate: String? = null)

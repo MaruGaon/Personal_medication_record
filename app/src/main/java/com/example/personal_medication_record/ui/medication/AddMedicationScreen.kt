@@ -245,23 +245,69 @@ fun AddMedicationContent(
                 )
                 val intakeLimitExceeded = uiState.exceedsIntakeLimit(isEditing, isOngoingEdit, existingRemainingCount)
                 if (isOngoingEdit) {
-                    Text(stringResource(R.string.edit_ongoing_schedule), color = Color(0xFF647084), fontSize = 14.sp)
-                    if (intakeLimitExceeded) {
-                        Text(
-                            stringResource(R.string.supply_intake_limit, MedicationRegistration.MAX_INTAKE_COUNT),
-                            color = MaterialTheme.colorScheme.error,
-                            fontSize = 13.sp,
-                        )
+                    Text(stringResource(R.string.edit_ongoing_to_period_help), color = Color(0xFF647084), fontSize = 13.sp)
+                } else if (isEditing) {
+                    val timesCount = uiState.times.size.coerceAtLeast(1)
+                    val enteredDays = uiState.supplyDaysValue?.takeIf { it > 0 }
+                    val remainingGuide = if (enteredDays == null) {
+                        when {
+                            existingRemainingCount <= 0 -> stringResource(R.string.edit_remaining_empty)
+                            existingRemainingCount % timesCount == 0 -> stringResource(
+                                R.string.edit_remaining_exact,
+                                existingRemainingCount / timesCount,
+                                existingRemainingCount,
+                            )
+                            else -> stringResource(
+                                R.string.edit_remaining_approx,
+                                (existingRemainingCount + timesCount - 1) / timesCount,
+                                existingRemainingCount,
+                            )
+                        }
+                    } else {
+                        val afterCount = if (uiState.subtractSupplyDays) {
+                            (existingRemainingCount - enteredDays * timesCount).coerceAtLeast(0)
+                        } else {
+                            existingRemainingCount + enteredDays * timesCount
+                        }
+                        when {
+                            afterCount <= 0 -> stringResource(R.string.edit_remaining_preview_empty, existingRemainingCount)
+                            afterCount % timesCount == 0 -> stringResource(
+                                R.string.edit_remaining_preview_exact,
+                                existingRemainingCount,
+                                afterCount / timesCount,
+                                afterCount,
+                            )
+                            else -> stringResource(
+                                R.string.edit_remaining_preview_approx,
+                                existingRemainingCount,
+                                (afterCount + timesCount - 1) / timesCount,
+                                afterCount,
+                            )
+                        }
                     }
-                } else {
-                    MedicationSupplyDaysField(
-                        value = uiState.supplyDays,
-                        exceedsIntakeLimit = intakeLimitExceeded,
-                        onValueChange = { onUiStateChanged(uiState.updateSupplyDays(it)) },
-                        isEditing = isEditing,
-                        existingSupplyDays = existingSupplyDays,
+                    Text(
+                        text = remainingGuide,
+                        color = if (enteredDays != null) FormBlue else Color(0xFF52627A),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.testTag("edit_remaining_summary"),
                     )
                 }
+                MedicationSupplyDaysField(
+                    value = uiState.supplyDays,
+                    exceedsIntakeLimit = intakeLimitExceeded,
+                    onValueChange = { onUiStateChanged(uiState.updateSupplyDays(it)) },
+                    isEditing = isEditing,
+                    isOngoingEdit = isOngoingEdit,
+                    subtractMode = uiState.subtractSupplyDays,
+                    onSubtractModeChanged = { onUiStateChanged(uiState.setSubtractSupplyDays(it)) },
+                    maxDays = uiState.maxEditableSupplyDays(
+                        isEditing = isEditing,
+                        isOngoingEdit = isOngoingEdit,
+                        existingSupplyDays = existingSupplyDays,
+                        existingRemainingCount = existingRemainingCount,
+                    ),
+                )
                 WeekdaySelector(uiState.weekdays, onToggle = { onUiStateChanged(uiState.toggleWeekday(it)) })
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     uiState.times.forEach { input ->
@@ -353,7 +399,10 @@ fun AddMedicationContent(
         val enabled = uiState.canSubmit(isEditing, isOngoingEdit, existingRemainingCount, existingSupplyDays) &&
             recognitionStatus?.isBusy != true && !isSaving
         Button(
-            onClick = { focus.clearFocus(); onAddMedication(uiState.toForm(isEditing)) },
+            onClick = {
+                focus.clearFocus()
+                onAddMedication(uiState.toForm(isEditing, isOngoingEdit, existingRemainingCount, existingSupplyDays))
+            },
             enabled = enabled,
             modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp)
                 .fillMaxWidth().height(58.dp)

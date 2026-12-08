@@ -59,6 +59,10 @@ data class MedicationUiItem(
     val detailItems: List<MedicationDetailItem> = emptyList(),
     // 삭제한 약의 회차는 이력으로 표시하고 상태 변경은 막는다.
     val isArchived: Boolean = false,
+    // 약 묶음 ID. 홈 카드에 묶음별 남은 기간을 연결할 때 사용한다.
+    val groupId: Long? = null,
+    // 홈 카드 하단 용량·종류 뒤에 표시할 남은 기간 문구(예: "5일 남음", "오늘까지").
+    val remainingPeriodLabel: String? = null,
 )
 
 data class MedicationDetailItem(val name: String, val doseLabel: String)

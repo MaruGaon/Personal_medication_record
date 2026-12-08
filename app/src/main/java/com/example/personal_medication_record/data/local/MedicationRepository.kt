@@ -5,6 +5,7 @@ import com.example.personal_medication_record.data.local.dao.IntakeRecordWithIte
 import com.example.personal_medication_record.data.local.dao.MedicationDao
 import com.example.personal_medication_record.data.reminder.MedicationReminderScheduler
 import com.example.personal_medication_record.domain.medication.DailyIntakeSummary
+import com.example.personal_medication_record.domain.medication.GroupRemainingPeriod
 import com.example.personal_medication_record.domain.medication.MedicationDateBounds
 import com.example.personal_medication_record.domain.medication.MedicationNameHistory
 import com.example.personal_medication_record.domain.medication.MedicationEditDetails
@@ -151,6 +152,10 @@ class MedicationRepository @Inject constructor(
     // 홈 상세 팝업에 표시할 시작과 남은 기간을 읽는다.
     suspend fun getScheduleOverview(recordId: Long, today: String): MedicationScheduleOverview? =
         withContext(Dispatchers.IO) { dao.getScheduleOverview(recordId, today) }
+
+    // 홈 카드의 남은 일수 표시에 사용할 활성 약 묶음별 일정 요약을 관찰한다.
+    fun observeActiveGroupRemainingPeriods(today: String): Flow<List<GroupRemainingPeriod>> =
+        dao.observeActiveGroupRemainingPeriods(today).distinctUntilChanged().flowOn(Dispatchers.IO)
 
     // HistoryViewModel의 월 변경·날짜 갱신에서 호출한다. 월 시작일 이상, 다음 달 시작일 미만 범위에서 기준일 이하 날짜의 예정·완료 회차 수를 관찰한다.
     fun observeMonthlyIntakeSummaries(year: Int, month: Int, asOfDate: String): Flow<List<DailyIntakeSummary>> {

@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.personal_medication_record.R
 import com.example.personal_medication_record.data.local.MedicationRepository
 import com.example.personal_medication_record.domain.catalog.MedicationNameSearch
+import com.example.personal_medication_record.domain.medication.GroupRemainingPeriod
 import com.example.personal_medication_record.domain.medication.MedicationDateBounds
 import com.example.personal_medication_record.domain.medication.MedicationOccurrence
 import com.example.personal_medication_record.domain.medication.MedicationRegistration
@@ -127,6 +128,24 @@ class HomeViewModel @Inject constructor(
     // 선택한 날짜와 기기 기준 오늘 날짜의 조합
     private val selectedAndToday = combine(selectedDate, todayDate) { selected, today -> selected to today }
 
+    // 홈 카드 하단에 표시할 활성 약 묶음별 남은 기간 문구 맵
+    private val remainingPeriodsByGroup = combine(todayDate, reload) { today, _ -> today }
+        .flatMapLatest { today ->
+            repository.observeActiveGroupRemainingPeriods(today)
+                .map { rows ->
+                    withContext(Dispatchers.Default) {
+                        buildMap {
+                            for (row in rows) {
+                                context.homeCardRemainingLabel(today, row)?.let { put(row.groupId, it) }
+                            }
+                        }
+                    }
+                }.catch { error ->
+                    Log.w("HomeMedication", "Could not load remaining periods", error)
+                    emit(emptyMap())
+                }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
     // 홈 복약 목록에 사용하는 상태
     val state = combine(selectedAndToday, dates, cachedRange, visibleDates, dateSelection) { selectionDates, days, cache, displayed, selection ->
         // date는 홈에서 선택한 날짜이고 today는 복용 전환을 허용할 기기 기준 오늘이다.
@@ -156,6 +175,14 @@ class HomeViewModel @Inject constructor(
         )
     }.combine(changingRecords) { ui, changing ->
         ui.copy(changingRecordIds = changing)
+    }.combine(remainingPeriodsByGroup) { ui, remaining ->
+        if (remaining.isEmpty() || ui.medications.isEmpty()) ui
+        else ui.copy(
+            medications = ui.medications.map { item ->
+                val label = item.groupId?.takeIf { !item.isArchived }?.let { remaining[it] }
+                if (label == item.remainingPeriodLabel) item else item.copy(remainingPeriodLabel = label)
+            },
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000),
         HomeUiState(dates.value.map { it.item }, selectedDate.value,
             dates.value.first { it.item.dateKey == selectedDate.value }.label,
@@ -478,6 +505,22 @@ private fun Context.remainingPeriodLabel(today: String, lastDate: String): Strin
     return getString(R.string.home_details_period_days, days, endLabel)
 }
 
+// 홈 카드 하단 용량·종류 뒤에 붙일 짧은 남은 기간 문구를 만든다.
+private fun Context.homeCardRemainingLabel(today: String, period: GroupRemainingPeriod): String? {
+    if (period.supplyDays == null || period.supplyDays == MedicationRegistration.ONGOING_SUPPLY_DAYS) return null
+    if (period.totalIntakeCount?.let { period.completedIntakeCount >= it } == true) return null
+    val lastDate = period.lastPendingDate ?: return null
+    if (lastDate == today) return getString(R.string.home_details_period_today)
+    val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply {
+        timeZone = TimeZone.getTimeZone("UTC")
+        isLenient = false
+    }
+    val start = dateFormat.parse(today) ?: return null
+    val end = dateFormat.parse(lastDate) ?: return null
+    val days = TimeUnit.MILLISECONDS.toDays(end.time - start.time)
+    return if (days > 0) getString(R.string.home_card_remaining_days, days) else null
+}
+
 // Room에서 읽은 회차를 홈 약 카드의 시간, 용량, 완료 시각과 상태로 변환한다.
 private fun MedicationOccurrence.toHomeItem(context: Context): MedicationUiItem {
     // 해석한 시각
@@ -501,7 +544,7 @@ private fun MedicationOccurrence.toHomeItem(context: Context): MedicationUiItem 
     }
     return MedicationUiItem(key, name, parsedTime.displayLabel(context), dose, isTaken, recordId,
         takenTimeLabel = if (isTaken) intakeTimeLabel(context, takenAt, date) else null,
-        detailItems = detailItems, isArchived = isArchived)
+        detailItems = detailItems, isArchived = isArchived, groupId = groupId)
 }
 
 // 홈 선택과 날짜 범위 계산에서 사용할 현지 날짜 키를 만든다.

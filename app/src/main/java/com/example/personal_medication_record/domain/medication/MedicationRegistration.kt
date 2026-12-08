@@ -4,7 +4,7 @@ package com.example.personal_medication_record.domain.medication
 data class MedicationRegistration(
     // 현재 복약 항목 또는 제품의 이름
     val name: String,
-    // 등록의 복용 일수 또는 수정의 추가 일수. 0은 반복 등록, null은 수정 시 기간 유지다.
+    // 등록의 복용 일수 또는 수정의 변경 일수. 0은 반복 등록, null은 수정 시 기간 유지, 음수는 일수 차감이다.
     val supplyDays: Int?,
     // 등록한 약의 복용 가능한 ISO 요일. Room 일정 생성에 사용한다.
     val weekdays: Set<Int>,
@@ -15,12 +15,13 @@ data class MedicationRegistration(
 ) {
     init {
         require(name.isNotBlank())
-        require(supplyDays == null || supplyDays in ONGOING_SUPPLY_DAYS..MAX_SUPPLY_DAYS)
+        require(supplyDays == null || supplyDays in -MAX_SUPPLY_DAYS..MAX_SUPPLY_DAYS)
         require(weekdays.isNotEmpty() && weekdays.all { it in 1..7 })
         require(times.isNotEmpty() && times.distinct().size == times.size)
         require(times.all { Regex("([01]\\d|2[0-3]):[0-5]\\d").matches(it) })
         require(items.isNotEmpty())
-        require(supplyDays == null || plannedIntakeUpperBound(supplyDays, weekdays.size, times.size) <= MAX_INTAKE_COUNT) {
+        require(supplyDays == null || supplyDays < ONGOING_SUPPLY_DAYS ||
+            plannedIntakeUpperBound(supplyDays, weekdays.size, times.size) <= MAX_INTAKE_COUNT) {
             "총 복용 횟수가 너무 큽니다."
         }
     }

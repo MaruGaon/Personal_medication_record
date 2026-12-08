@@ -1,12 +1,14 @@
 package com.example.personal_medication_record.ui.medication
 
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,8 +28,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -99,7 +103,7 @@ internal fun MedicationNameField(
     )
 }
 
-// 약 등록에서는 복용 일수, 수정에서는 추가할 복용 일수를 입력받는다.
+// 약 등록에서는 복용 일수, 수정에서는 추가·차감하거나 기간으로 전환할 복용 일수를 입력받는다.
 @Composable
 internal fun MedicationSupplyDaysField(
     value: String,
@@ -107,65 +111,135 @@ internal fun MedicationSupplyDaysField(
     exceedsIntakeLimit: Boolean,
     modifier: Modifier = Modifier,
     isEditing: Boolean = false,
-    existingSupplyDays: Int? = null,
+    isOngoingEdit: Boolean = false,
+    subtractMode: Boolean = false,
+    onSubtractModeChanged: ((Boolean) -> Unit)? = null,
+    maxDays: Int = MedicationRegistration.MAX_SUPPLY_DAYS,
 ) {
     // 토스트 안내 표시에 사용하는 안드로이드 컨텍스트
     val context = LocalContext.current
-    // 등록 또는 수정 화면에서 추가로 입력 가능한 최대 복용 일수
-    val maxDays = if (isEditing && existingSupplyDays != null) {
-        (MedicationRegistration.MAX_SUPPLY_DAYS - existingSupplyDays).coerceAtLeast(0)
-    } else {
-        MedicationRegistration.MAX_SUPPLY_DAYS
+    // 연속 입력 시 이전 토스트가 대기열에 쌓이지 않도록 직전 토스트를 보관해 즉시 교체한다.
+    var activeToast by remember { mutableStateOf<Toast?>(null) }
+    DisposableEffect(Unit) {
+        onDispose { activeToast?.cancel() }
     }
-    // 이미 최대 복용 일수(365일)에 도달한 수정 화면에서는 추가 일수 입력을 막는다.
-    val canAddDays = maxDays > 0
+    val isSubtracting = isEditing && !isOngoingEdit && subtractMode
+    val canInputDays = maxDays > 0
     // 일수나 예정 회차 수가 허용 범위를 벗어났을 때 표시할 안내
     val error = when {
-        value.isNotEmpty() && (!canAddDays || (value.toIntOrNull() ?: 0) !in 1..maxDays) ->
+        value.isNotEmpty() && (!canInputDays || (value.toIntOrNull() ?: 0) !in 1..maxDays) ->
             stringResource(R.string.supply_days_invalid, maxDays.coerceAtLeast(1))
         exceedsIntakeLimit -> stringResource(R.string.supply_intake_limit, MedicationRegistration.MAX_INTAKE_COUNT)
         else -> null
     }
-    // 추가 가능 일수가 0일 때 입력칸 비활성화 이유를 안내하는 문구
-    val maxReachedNotice = if (!canAddDays) stringResource(R.string.supply_days_max, MedicationRegistration.MAX_SUPPLY_DAYS) else null
-    OutlinedTextField(
-        value = value,
-        enabled = canAddDays,
-        onValueChange = { input ->
-            if (!canAddDays) {
-                onValueChange("")
-                return@OutlinedTextField
+    // 입력 가능 일수가 0일 때 입력칸 비활성화 이유를 안내하는 문구
+    val limitNotice = if (!canInputDays) {
+        if (isSubtracting) stringResource(R.string.edit_subtract_supply_days_empty)
+        else stringResource(R.string.supply_days_max, MedicationRegistration.MAX_SUPPLY_DAYS)
+    } else null
+    val labelRes = when {
+        !isEditing -> R.string.supply_days
+        isOngoingEdit -> R.string.edit_ongoing_supply_days
+        isSubtracting -> R.string.edit_subtract_supply_days
+        else -> R.string.edit_add_supply_days
+    }
+    val placeholderRes = when {
+        !isEditing -> R.string.supply_days_hint
+        isOngoingEdit -> R.string.edit_ongoing_supply_days_hint
+        isSubtracting -> R.string.edit_subtract_supply_days_hint
+        else -> R.string.edit_add_supply_days_hint
+    }
+    val descriptionRes = when {
+        !isEditing -> R.string.supply_days_description
+        isOngoingEdit -> R.string.edit_ongoing_supply_days
+        isSubtracting -> R.string.edit_subtract_supply_days
+        else -> R.string.edit_add_supply_days
+    }
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (isEditing && !isOngoingEdit && onSubtractModeChanged != null) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SupplyDaysModeButton(
+                    label = stringResource(R.string.edit_supply_days_add_mode),
+                    selected = !subtractMode,
+                    onClick = { onSubtractModeChanged(false) },
+                    modifier = Modifier.weight(1f).testTag("supply_days_mode_add"),
+                )
+                SupplyDaysModeButton(
+                    label = stringResource(R.string.edit_supply_days_subtract_mode),
+                    selected = subtractMode,
+                    onClick = { onSubtractModeChanged(true) },
+                    modifier = Modifier.weight(1f).testTag("supply_days_mode_subtract"),
+                )
             }
-            // 붙여 넣은 숫자가 정수 범위를 넘는 경우도 일수 상한으로 보정한다.
-            val exceedsMax = input.isNotEmpty() && input.all { it in '0'..'9' } &&
-                (input.toIntOrNull() ?: Int.MAX_VALUE) > maxDays
-            if (exceedsMax) {
-                onValueChange(maxDays.toString())
-                Toast.makeText(context, context.getString(R.string.supply_days_max, maxDays), Toast.LENGTH_SHORT).show()
-            } else {
-                onValueChange(input)
-            }
-        },
-        singleLine = true,
-        label = { Text(stringResource(if (isEditing) R.string.edit_add_supply_days else R.string.supply_days)) },
-        placeholder = {
-            Text(stringResource(if (isEditing) R.string.edit_add_supply_days_hint else R.string.supply_days_hint),
-                fontSize = 15.sp, color = Color(0xFF737B91))
-        },
-        suffix = { Text(stringResource(R.string.supply_days_suffix)) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        isError = error != null,
-        supportingText = (error ?: maxReachedNotice)?.let { message -> { Text(message) } },
-        textStyle = TextStyle(fontSize = 16.sp, color = FormInk),
-        modifier = modifier.fillMaxWidth().heightIn(min = 64.dp)
-            .localizedContentDescription(stringResource(
-                if (isEditing) R.string.edit_add_supply_days else R.string.supply_days_description,
-            )).testTag("medication_supply_days"),
-        shape = RoundedCornerShape(14.dp),
-        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = FormBlue, unfocusedBorderColor = FormBorder,
-            focusedLabelColor = FormBlue, unfocusedLabelColor = Color(0xFF667085),
-            focusedContainerColor = Color.White, unfocusedContainerColor = Color.White, cursorColor = FormBlue),
-    )
+        }
+        OutlinedTextField(
+            value = value,
+            enabled = canInputDays,
+            onValueChange = { input ->
+                if (!canInputDays) {
+                    onValueChange("")
+                    return@OutlinedTextField
+                }
+                // 붙여 넣은 숫자가 정수 범위를 넘는 경우도 일수 상한으로 보정한다.
+                val exceedsMax = input.isNotEmpty() && input.all { it in '0'..'9' } &&
+                    (input.toIntOrNull() ?: Int.MAX_VALUE) > maxDays
+                if (exceedsMax) {
+                    onValueChange(maxDays.toString())
+                    val toastRes = if (isSubtracting) R.string.edit_subtract_supply_days_max else R.string.supply_days_max
+                    activeToast?.cancel()
+                    activeToast = Toast.makeText(context, context.getString(toastRes, maxDays), Toast.LENGTH_SHORT).apply {
+                        show()
+                    }
+                } else {
+                    onValueChange(input)
+                }
+            },
+            singleLine = true,
+            label = { Text(stringResource(labelRes)) },
+            placeholder = {
+                Text(stringResource(placeholderRes), fontSize = 15.sp, color = Color(0xFF737B91))
+            },
+            suffix = { Text(stringResource(R.string.supply_days_suffix)) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            isError = error != null,
+            supportingText = (error ?: limitNotice)?.let { message -> { Text(message) } },
+            textStyle = TextStyle(fontSize = 16.sp, color = FormInk),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)
+                .localizedContentDescription(stringResource(descriptionRes))
+                .testTag("medication_supply_days"),
+            shape = RoundedCornerShape(14.dp),
+            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = FormBlue, unfocusedBorderColor = FormBorder,
+                focusedLabelColor = FormBlue, unfocusedLabelColor = Color(0xFF667085),
+                focusedContainerColor = Color.White, unfocusedContainerColor = Color.White, cursorColor = FormBlue),
+        )
+    }
+}
+
+// 약 수정 화면에서 복용 일수 추가·빼기 모드를 전환하는 선택 버튼이다.
+@Composable
+private fun SupplyDaysModeButton(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.heightIn(min = 44.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .toggleable(value = selected, role = Role.RadioButton, onValueChange = { if (!selected) onClick() }),
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) FormBlue else Color(0xFFF3F6FB),
+        border = BorderStroke(1.dp, if (selected) FormBlue else FormBorder),
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Text(
+                text = label,
+                fontSize = 14.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) Color.White else Color(0xFF52627A),
+            )
+        }
+    }
 }
 
 // 개별 약의 1회 복용량과 정·포·캡슐 단위 선택을 그린다.

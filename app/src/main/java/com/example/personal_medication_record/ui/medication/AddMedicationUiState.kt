@@ -80,10 +80,32 @@ data class AddMedicationUiState(
     val lastAppliedOcrBatch: String? = null,
     // 처방받은 약이 며칠 치인지 나타내는 일수
     val supplyDays: String = "",
+    // 약 수정 화면에서 입력한 복용 일수를 기존 기간에서 뺄지 여부(false면 추가)
+    val subtractSupplyDays: Boolean = false,
 ) {
     // 빈 입력은 반복 복용 표시로 바꾸고, 범위를 벗어난 숫자는 유효하지 않은 값으로 남긴다.
     val supplyDaysValue: Int? get() = if (supplyDays.isBlank()) MedicationRegistration.ONGOING_SUPPLY_DAYS
         else supplyDays.toIntOrNull()?.takeIf { it in 1..MedicationRegistration.MAX_SUPPLY_DAYS }
+
+    // 기간 지정 약 수정에서 현재 남은 예정 회차를 기준으로 줄일 수 있는 최대 일수를 계산한다.
+    fun maxSubtractDays(existingRemainingCount: Int): Int {
+        if (existingRemainingCount <= 0 || times.isEmpty()) return 0
+        val approxDays = (existingRemainingCount + times.size - 1) / times.size
+        return approxDays.coerceIn(1, MedicationRegistration.MAX_SUPPLY_DAYS)
+    }
+
+    // 현재 화면 모드(등록/수정, 계속 복용 전환, 추가/빼기)에서 입력 가능한 최대 일수를 반환한다.
+    fun maxEditableSupplyDays(
+        isEditing: Boolean,
+        isOngoingEdit: Boolean = false,
+        existingSupplyDays: Int? = null,
+        existingRemainingCount: Int = 0,
+    ): Int = when {
+        !isEditing || isOngoingEdit -> MedicationRegistration.MAX_SUPPLY_DAYS
+        subtractSupplyDays -> maxSubtractDays(existingRemainingCount)
+        existingSupplyDays != null -> (MedicationRegistration.MAX_SUPPLY_DAYS - existingSupplyDays).coerceAtLeast(0)
+        else -> MedicationRegistration.MAX_SUPPLY_DAYS
+    }
 
     // 추가·수정 시 예정 복약 회차 수가 최대 허용 상한(MAX_INTAKE_COUNT)을 초과하는지 확인한다.
     fun exceedsIntakeLimit(
@@ -91,32 +113,37 @@ data class AddMedicationUiState(
         isOngoingEdit: Boolean = false,
         existingRemainingCount: Int = 0,
     ): Boolean {
-        if (isEditing && isOngoingEdit) {
-            return MedicationRegistration.plannedIntakeUpperBound(
-                MedicationRegistration.ONGOING_SUPPLY_DAYS, weekdays.size, times.size,
-            ) > MedicationRegistration.MAX_INTAKE_COUNT
-        }
         // 입력된 복용 일수(유효하지 않으면 상한 초과 판정을 건너뛴다)
         val days = supplyDaysValue ?: return false
+        if (isEditing && isOngoingEdit) {
+            return MedicationRegistration.plannedIntakeUpperBound(days, weekdays.size, times.size) >
+                MedicationRegistration.MAX_INTAKE_COUNT
+        }
         if (isEditing && days == MedicationRegistration.ONGOING_SUPPLY_DAYS) {
             return existingRemainingCount > MedicationRegistration.MAX_INTAKE_COUNT
+        }
+        if (isEditing && subtractSupplyDays) {
+            val reduced = (existingRemainingCount - days * times.size).coerceAtLeast(0)
+            return reduced > MedicationRegistration.MAX_INTAKE_COUNT
         }
         // 새로 생성될 예정 회차 수의 상한 추정치
         val planned = MedicationRegistration.plannedIntakeUpperBound(days, weekdays.size, times.size)
         return (if (isEditing) existingRemainingCount + planned else planned) > MedicationRegistration.MAX_INTAKE_COUNT
     }
 
-    // 기간 지정 약 수정 시 기존 복용 일수와 추가 일수의 합이 최대 허용 일수를 넘는지 확인한다.
+    // 기간 지정 약 수정 시 추가·차감 일수가 허용 범위를 넘는지 확인한다.
     fun exceedsSupplyDaysLimit(
         isEditing: Boolean,
         isOngoingEdit: Boolean = false,
         existingSupplyDays: Int? = null,
+        existingRemainingCount: Int = 0,
     ): Boolean {
         if (!isEditing || isOngoingEdit) return false
-        // 수정 폼에 입력된 추가 복용 일수
-        val addedDays = supplyDaysValue ?: return false
-        if (addedDays == MedicationRegistration.ONGOING_SUPPLY_DAYS) return false
-        return (existingSupplyDays ?: 0) + addedDays > MedicationRegistration.MAX_SUPPLY_DAYS
+        // 수정 폼에 입력된 변경 복용 일수
+        val days = supplyDaysValue ?: return false
+        if (days == MedicationRegistration.ONGOING_SUPPLY_DAYS) return false
+        if (subtractSupplyDays) return days > maxSubtractDays(existingRemainingCount)
+        return (existingSupplyDays ?: 0) + days > MedicationRegistration.MAX_SUPPLY_DAYS
     }
     // 동일한 시·분에 중복 입력된 복약 시간이 있는지 여부
     val hasDuplicateTimes: Boolean get() = times.map { it.time }.distinct().size != times.size
@@ -133,7 +160,7 @@ data class AddMedicationUiState(
         return representativeName.isNotBlank() && supplyDaysValue != null && weekdays.isNotEmpty() &&
             times.isNotEmpty() && !hasDuplicateTimes &&
             !exceedsIntakeLimit(isEditing, isOngoingEdit, existingRemainingCount) &&
-            !exceedsSupplyDaysLimit(isEditing, isOngoingEdit, existingSupplyDays) &&
+            !exceedsSupplyDaysLimit(isEditing, isOngoingEdit, existingSupplyDays, existingRemainingCount) &&
             submittedMedicines.isNotEmpty() &&
             submittedMedicines.all { it.name.isNotBlank() && it.hasValidDose && it.doseUnit in MedicationDoseUnits }
     }
@@ -148,6 +175,10 @@ data class AddMedicationUiState(
     // 약 등록·수정에서 숫자로 이루어진 복용 일수 입력을 초안에 반영한다.
     fun updateSupplyDays(value: String): AddMedicationUiState =
         if (value.all { it in '0'..'9' }) copy(supplyDays = value) else this
+
+    // 약 수정에서 일수 추가·빼기 모드를 전환한다. 오입력을 막기 위해 모드 전환 시 입력 중이던 일수를 비운다.
+    fun setSubtractSupplyDays(subtract: Boolean): AddMedicationUiState =
+        if (subtractSupplyDays == subtract) this else copy(subtractSupplyDays = subtract, supplyDays = "")
 
     // 지정한 시간 입력 줄의 시·분 값을 초안에서 바꾼다.
     fun updateTime(id: Int, time: MedicationTime): AddMedicationUiState =
@@ -232,14 +263,21 @@ data class AddMedicationUiState(
         if (medicines.size > 1) copy(medicines = medicines.filterNot { it.id == id }) else this
 
     // 저장 버튼을 눌렀을 때 초안을 정리해 Repository로 전달할 복약 입력 모델로 바꾼다.
-    fun toForm(isEditing: Boolean = false): MedicationForm {
-        check(canSubmit(isEditing))
+    fun toForm(
+        isEditing: Boolean = false,
+        isOngoingEdit: Boolean = false,
+        existingRemainingCount: Int = 0,
+        existingSupplyDays: Int? = null,
+    ): MedicationForm {
+        check(canSubmit(isEditing, isOngoingEdit, existingRemainingCount, existingSupplyDays))
+        val rawDays = requireNotNull(supplyDaysValue)
+        val signedDays = if (isEditing && !isOngoingEdit && subtractSupplyDays && rawDays > 0) -rawDays else rawDays
         return MedicationForm(representativeName.trim(), weekdays.toSet(),
             times.map { it.time }.sortedBy { it.minutesOfDay },
             medicinesForSubmission(isEditing).map {
                 MedicationFormItem(it.name.trim(), it.doseAmount.toDouble(), it.doseUnit, it.catalogItemId)
             },
-            supplyDays = requireNotNull(supplyDaysValue))
+            supplyDays = signedDays)
     }
 }
 
@@ -248,6 +286,7 @@ val AddMedicationUiStateSaver: Saver<AddMedicationUiState, Any> = mapSaver(
     save = { state -> mapOf(
         "name" to state.representativeName,
         "supplyDays" to state.supplyDays,
+        "subtractSupplyDays" to state.subtractSupplyDays,
         "weekdays" to state.weekdays.map { it.isoDay }.toIntArray(),
         "timeIds" to state.times.map { it.id }.toIntArray(),
         "hours" to state.times.map { it.time.hour }.toIntArray(),
@@ -281,6 +320,7 @@ val AddMedicationUiStateSaver: Saver<AddMedicationUiState, Any> = mapSaver(
         AddMedicationUiState(
             representativeName = saved["name"] as String,
             supplyDays = saved["supplyDays"] as? String ?: "",
+            subtractSupplyDays = saved["subtractSupplyDays"] as? Boolean ?: false,
             weekdays = MedicationWeekday.entries.filter { it.isoDay in isoDays }.toSet(),
             times = timeIds.indices.map { MedicationTimeInput(timeIds[it], MedicationTime(hours[it], minutes[it])) },
             medicines = medicineIds.indices.map {
