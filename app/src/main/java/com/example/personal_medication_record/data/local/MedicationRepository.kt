@@ -153,9 +153,9 @@ class MedicationRepository @Inject constructor(
     suspend fun getScheduleOverview(recordId: Long, today: String): MedicationScheduleOverview? =
         withContext(Dispatchers.IO) { dao.getScheduleOverview(recordId, today) }
 
-    // 홈 카드의 남은 일수 표시에 사용할 활성 약 묶음별 일정 요약을 관찰한다.
-    fun observeActiveGroupRemainingPeriods(today: String): Flow<List<GroupRemainingPeriod>> =
-        dao.observeActiveGroupRemainingPeriods(today).distinctUntilChanged().flowOn(Dispatchers.IO)
+    // 홈 카드의 남은 일수 표시에 사용할 활성 약 묶음별 기준일 이후 남은 복용 일수를 관찰한다.
+    fun observeActiveGroupRemainingPeriods(fromDate: String): Flow<List<GroupRemainingPeriod>> =
+        dao.observeActiveGroupRemainingPeriods(fromDate).distinctUntilChanged().flowOn(Dispatchers.IO)
 
     // HistoryViewModel의 월 변경·날짜 갱신에서 호출한다. 월 시작일 이상, 다음 달 시작일 미만 범위에서 기준일 이하 날짜의 예정·완료 회차 수를 관찰한다.
     fun observeMonthlyIntakeSummaries(year: Int, month: Int, asOfDate: String): Flow<List<DailyIntakeSummary>> {

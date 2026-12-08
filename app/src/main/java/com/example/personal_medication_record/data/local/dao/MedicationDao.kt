@@ -597,20 +597,20 @@ abstract class MedicationDao {
     """)
     abstract suspend fun getScheduleOverview(recordId: Long, today: String): MedicationScheduleOverview?
 
-    // 홈 카드의 남은 일수 표시에 사용하는 활성 약 묶음별 마지막 미복용 예정일과 완료 횟수를 관찰한다.
+    // 홈 카드의 남은 일수 표시에 사용하는 활성 약 묶음별 기준일 이후 실제 남은 복용 예정 일수를 관찰한다.
     @Query("""
         SELECT g.id AS groupId,
                g.supplyDays,
                g.totalIntakeCount,
                COUNT(r.takenAt) AS completedIntakeCount,
-               MAX(CASE WHEN r.takenAt IS NULL AND r.scheduledDate >= :today
-                        THEN r.scheduledDate END) AS lastPendingDate
+               COUNT(DISTINCT CASE WHEN r.takenAt IS NULL AND r.scheduledDate >= :fromDate
+                                   THEN r.scheduledDate END) AS remainingScheduledDays
         FROM medication_groups AS g
         LEFT JOIN intake_records AS r ON r.groupId = g.id AND r.cancelledAt IS NULL
         WHERE g.deletedAt IS NULL
         GROUP BY g.id
     """)
-    abstract fun observeActiveGroupRemainingPeriods(today: String): Flow<List<GroupRemainingPeriod>>
+    abstract fun observeActiveGroupRemainingPeriods(fromDate: String): Flow<List<GroupRemainingPeriod>>
 
     /** 현재 약 정보와 당시 구성 스냅샷을 같은 트랜잭션에서 조회·저장한다. */
     // 특정 날짜와 시각에 한 회차를 직접 만드는 DAO 진입점이다. 자동 등록에서는 별도의 일정 생성 흐름을 사용한다.

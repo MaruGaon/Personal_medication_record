@@ -49,7 +49,7 @@ data class GroupRemainingPeriod(
     val supplyDays: Int?,
     val totalIntakeCount: Int?,
     val completedIntakeCount: Int,
-    val lastPendingDate: String?,
+    val remainingScheduledDays: Int,
 )
 
 /** 취소되지 않은 실제 복약 회차의 첫 날짜와 마지막 날짜. */

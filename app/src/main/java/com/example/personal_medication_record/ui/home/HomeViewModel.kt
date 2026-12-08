@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
@@ -128,23 +129,28 @@ class HomeViewModel @Inject constructor(
     // 선택한 날짜와 기기 기준 오늘 날짜의 조합
     private val selectedAndToday = combine(selectedDate, todayDate) { selected, today -> selected to today }
 
-    // 홈 카드 하단에 표시할 활성 약 묶음별 남은 기간 문구 맵
-    private val remainingPeriodsByGroup = combine(todayDate, reload) { today, _ -> today }
-        .flatMapLatest { today ->
-            repository.observeActiveGroupRemainingPeriods(today)
-                .map { rows ->
-                    withContext(Dispatchers.Default) {
-                        buildMap {
-                            for (row in rows) {
-                                context.homeCardRemainingLabel(today, row)?.let { put(row.groupId, it) }
+    // 오늘·미래 날짜에서 홈 카드 하단에 표시할 선택 날짜 기준 활성 약 묶음별 남은 기간 문구 맵
+    private val remainingPeriodsByGroup = combine(selectedAndToday, reload) { selectionDates, _ -> selectionDates }
+        .flatMapLatest { (selected, today) ->
+            if (selected < today) {
+                flowOf(selected to emptyMap())
+            } else {
+                repository.observeActiveGroupRemainingPeriods(selected)
+                    .map { rows ->
+                        val labels = withContext(Dispatchers.Default) {
+                            buildMap {
+                                for (row in rows) {
+                                    context.homeCardRemainingLabel(row)?.let { put(row.groupId, it) }
+                                }
                             }
                         }
+                        selected to labels
+                    }.catch { error ->
+                        Log.w("HomeMedication", "Could not load remaining periods", error)
+                        emit(selected to emptyMap())
                     }
-                }.catch { error ->
-                    Log.w("HomeMedication", "Could not load remaining periods", error)
-                    emit(emptyMap())
-                }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), selectedDate.value to emptyMap())
 
     // 홈 복약 목록에 사용하는 상태
     val state = combine(selectedAndToday, dates, cachedRange, visibleDates, dateSelection) { selectionDates, days, cache, displayed, selection ->
@@ -175,8 +181,9 @@ class HomeViewModel @Inject constructor(
         )
     }.combine(changingRecords) { ui, changing ->
         ui.copy(changingRecordIds = changing)
-    }.combine(remainingPeriodsByGroup) { ui, remaining ->
-        if (remaining.isEmpty() || ui.medications.isEmpty()) ui
+    }.combine(remainingPeriodsByGroup) { ui, (remainingDate, remaining) ->
+        val isTodayOrFuture = ui.todayDateKey?.let { ui.selectedDateKey >= it } == true
+        if (!isTodayOrFuture || remainingDate != ui.selectedDateKey || remaining.isEmpty() || ui.medications.isEmpty()) ui
         else ui.copy(
             medications = ui.medications.map { item ->
                 val label = item.groupId?.takeIf { !item.isArchived }?.let { remaining[it] }
@@ -506,22 +513,15 @@ private fun Context.remainingPeriodLabel(today: String, lastDate: String): Strin
 }
 
 // 홈 카드 하단 용량·종류 뒤에 붙일 짧은 남은 기간 문구를 만든다.
-private fun Context.homeCardRemainingLabel(today: String, period: GroupRemainingPeriod): String? {
+private fun Context.homeCardRemainingLabel(period: GroupRemainingPeriod): String? {
     if (period.supplyDays == MedicationRegistration.ONGOING_SUPPLY_DAYS) {
         return getString(R.string.home_details_period_ongoing)
     }
     if (period.supplyDays == null) return null
     if (period.totalIntakeCount?.let { period.completedIntakeCount >= it } == true) return null
-    val lastDate = period.lastPendingDate ?: return null
-    if (lastDate == today) return getString(R.string.home_details_period_today)
-    val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply {
-        timeZone = TimeZone.getTimeZone("UTC")
-        isLenient = false
-    }
-    val start = dateFormat.parse(today) ?: return null
-    val end = dateFormat.parse(lastDate) ?: return null
-    val days = TimeUnit.MILLISECONDS.toDays(end.time - start.time)
-    return if (days > 0) getString(R.string.home_card_remaining_days, days) else null
+    return if (period.remainingScheduledDays > 0) {
+        getString(R.string.home_card_remaining_days, period.remainingScheduledDays)
+    } else null
 }
 
 // Room에서 읽은 회차를 홈 약 카드의 시간, 용량, 완료 시각과 상태로 변환한다.
