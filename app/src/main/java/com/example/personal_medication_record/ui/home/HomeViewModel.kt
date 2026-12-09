@@ -112,7 +112,10 @@ class HomeViewModel @Inject constructor(
                 .map { occurrences ->
                     // OCR 후보나 일정 항목을 기준별로 묶은 결과
                     val grouped = withContext(Dispatchers.Default) {
-                        occurrences.groupBy { it.date }.mapValues { (_, rows) -> rows.map { it.toHomeItem(context) } }
+                        occurrences.groupBy { it.date }.mapValues { (_, rows) ->
+                            // 아직 복용하지 않은 약을 위에, 복용 완료한 약을 아래에 배치한다(같은 상태끼리는 예정 시각 순 유지).
+                            rows.sortedBy { it.isTaken }.map { it.toHomeItem(context) }
+                        }
                     }
                     HomeRangeCache(days, grouped, loaded = true).also { lastLoadedRange = it }
                 }.onStart {
