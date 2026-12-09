@@ -364,4 +364,19 @@
     <string name="permission_denied_dialog_title">서비스 이용 알림</string>
     <string name="permission_denied_dialog_message">필수 권한을 허용해야\n서비스 정상 이용이 가능합니다.\n권한 요청 시 반드시 허용해주세요.</string>
     <string name="confirm">확인</string>
+    <string name="settings_title">옵션</string>
+    <string name="settings_open">옵션 열기</string>
+    <string name="settings_section_notification">알림</string>
+    <string name="settings_section_info">앱 정보</string>
+    <string name="settings_repeat_interval">재알림 간격</string>
+    <string name="settings_repeat_interval_minutes">%1$d분마다</string>
+    <string name="settings_repeat_interval_off">사용 안 함</string>
+    <string name="settings_repeat_interval_dialog_title">재알림 간격 선택</string>
+    <string name="settings_low_supply_alert">남은 기간 알림</string>
+    <string name="settings_low_supply_alert_desc">복용 완료 시 7일·3일·1일 남았을 때 안내</string>
+    <string name="settings_system_notification">시스템 알림 설정</string>
+    <string name="settings_system_notification_desc">소리, 진동 및 알림 채널 관리</string>
+    <string name="settings_app_version">버전 정보</string>
+    <string name="settings_app_permissions">앱 권한 설정</string>
+    <string name="settings_app_permissions_desc">알림, 정확한 알람, 카메라 권한 관리</string>
 </resources>

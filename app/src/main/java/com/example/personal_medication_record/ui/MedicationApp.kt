@@ -45,6 +45,7 @@ import com.example.personal_medication_record.ui.search.DrugNameSearchDialog
 import com.example.personal_medication_record.ui.search.DrugPermitResultScreen
 import com.example.personal_medication_record.ui.search.PillAppearanceSearchScreen
 import com.example.personal_medication_record.ui.search.SearchScreen
+import com.example.personal_medication_record.ui.settings.SettingsScreen
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -86,6 +87,8 @@ fun MedicationApp(
     var editingRecordId by rememberSaveable { mutableStateOf<Long?>(null) }
     // 홈 복약 상세 팝업에서 열어 둔 약 허가 상세정보 요청(제품명, 품목기준코드)
     var homeDrugPermitRequest by rememberSaveable { mutableStateOf<Pair<String, String?>?>(null) }
+    // 옵션 화면이 열려 있는지 여부
+    var showingSettings by rememberSaveable { mutableStateOf(false) }
     // 선택한 탭
     var selectedTab by rememberSaveable { mutableStateOf(MainTab.HOME) }
     // 검색 페이지
@@ -100,17 +103,20 @@ fun MedicationApp(
     }
     // 검색 탭 위에 약 이름 입력 팝업을 표시할지 여부
     val showDrugNameDialog = selectedTab == MainTab.SEARCH && activeSearchPage == null &&
-        drugNameQuery != null && !addingMedication && editingRecordId == null && homeDrugPermitRequest == null
+        drugNameQuery != null && !addingMedication && editingRecordId == null &&
+        homeDrugPermitRequest == null && !showingSettings
     // 탭을 옮겨도 이전 화면의 저장 가능한 상태를 유지하는 객체
     val tabStateHolder = rememberSaveableStateHolder()
     // 홈 복약 목록의 세로 스크롤 상태
     val homeListState = rememberLazyListState()
-    BackHandler(enabled = !addingMedication && editingRecordId == null && homeDrugPermitRequest == null && activeSearchPage == null && selectedTab != MainTab.HOME) {
+    BackHandler(enabled = !addingMedication && editingRecordId == null && homeDrugPermitRequest == null &&
+        !showingSettings && activeSearchPage == null && selectedTab != MainTab.HOME) {
         selectedTab = MainTab.HOME
         onDestinationSelected(MainTab.HOME)
     }
     BackHandler(enabled = addingMedication) { addingMedication = false }
     BackHandler(enabled = homeDrugPermitRequest != null) { homeDrugPermitRequest = null }
+    BackHandler(enabled = showingSettings) { showingSettings = false }
     // 닫기 검색 페이지
     val closeSearchPage = {
         drugNameRequest = null
@@ -125,7 +131,8 @@ fun MedicationApp(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { snackbarHostState?.let { SnackbarHost(it) } },
         bottomBar = {
-            if (!addingMedication && editingRecordId == null && homeDrugPermitRequest == null && activeSearchPage == null) {
+            if (!addingMedication && editingRecordId == null && homeDrugPermitRequest == null &&
+                !showingSettings && activeSearchPage == null) {
                 FloatingBottomNavigationBar(
                     selectedTab = selectedTab,
                     onTabSelected = { tab ->
@@ -160,6 +167,11 @@ fun MedicationApp(
                 modifier = Modifier.padding(padding),
                 preferredItemSeq = itemSeq,
             )
+        } else if (showingSettings) {
+            SettingsScreen(
+                onBack = { showingSettings = false },
+                modifier = Modifier.padding(padding),
+            )
         } else if (activeSearchPage == SearchPage.NAME) {
             // 확정한 제품명과 상세 결과를 구분할 품목기준코드
             val (name, itemSeq) = requireNotNull(drugNameRequest)
@@ -192,6 +204,7 @@ fun MedicationApp(
                         loadMedicationScheduleDetails = loadMedicationScheduleDetails,
                         findSearchableMedicines = findSearchableMedicines,
                         onOpenDrugDetail = { name, itemSeq -> homeDrugPermitRequest = name to itemSeq },
+                        onOpenSettings = { showingSettings = true },
                         onTodayClick = onTodayClick,
                         onDateScrollRequestHandled = onDateScrollRequestHandled,
                         onRecordScrollRequestHandled = onRecordScrollRequestHandled,

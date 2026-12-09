@@ -20,7 +20,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,6 +56,7 @@ import com.example.personal_medication_record.ui.home.components.DateSelector
 import com.example.personal_medication_record.ui.home.components.DateSelectorItem
 import com.example.personal_medication_record.ui.home.components.DateSelectorScrollRequest
 import com.example.personal_medication_record.ui.home.components.MedicationCard
+import com.example.personal_medication_record.ui.localizedContentDescription
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -79,6 +83,7 @@ fun HomeScreen(
     loadMedicationScheduleDetails: (suspend (Long) -> MedicationScheduleDetails)? = null,
     findSearchableMedicines: (suspend (List<String>) -> Map<String, MedicationDetailSearchTarget>)? = null,
     onOpenDrugDetail: ((String, String?) -> Unit)? = null,
+    onOpenSettings: (() -> Unit)? = null,
 ) {
     // 상세 팝업을 열어 둔 선택 날짜의 복약 카드 ID.
     var detailsId by rememberSaveable(uiState.selectedDateKey) { mutableStateOf<String?>(null) }
@@ -123,14 +128,36 @@ fun HomeScreen(
     ) {
         item(key = "header", contentType = "header") {
             Box(Modifier.fillMaxWidth().heightIn(min = 124.dp)) {
-                Box(Modifier.align(Alignment.TopEnd).size(128.dp).background(
+                Box(Modifier.align(Alignment.TopEnd).padding(top = 18.dp).size(128.dp).background(
                     Brush.radialGradient(listOf(Color(0xFFD7EEFF), Color(0x00D7EEFF))), CircleShape))
                 Image(
                     painter = painterResource(R.drawable.history_header_medicine),
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.align(Alignment.TopEnd).size(116.dp),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 18.dp).size(116.dp),
                 )
+                if (onOpenSettings != null) {
+                    Surface(
+                        modifier = Modifier.align(Alignment.TopEnd),
+                        shape = CircleShape,
+                        color = Color.White,
+                        shadowElevation = 2.dp,
+                    ) {
+                        IconButton(
+                            onClick = onOpenSettings,
+                            modifier = Modifier.size(44.dp)
+                                .localizedContentDescription(stringResource(R.string.settings_open))
+                                .testTag("home_open_settings"),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_settings),
+                                contentDescription = null,
+                                tint = Color(0xFF19234C),
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                }
                 Column(Modifier.padding(top = 8.dp, end = 110.dp, bottom = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.today), fontSize = 36.sp, fontWeight = FontWeight.Bold,

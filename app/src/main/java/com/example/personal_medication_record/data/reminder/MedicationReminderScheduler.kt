@@ -25,6 +25,7 @@ import com.example.personal_medication_record.R
 import com.example.personal_medication_record.data.local.MedicationScheduleWorker
 import com.example.personal_medication_record.data.local.dao.MedicationDao
 import com.example.personal_medication_record.data.local.entity.IntakeRecordEntity
+import com.example.personal_medication_record.data.settings.AppSettingsRepository
 import com.example.personal_medication_record.domain.medication.MedicationRegistration
 import com.example.personal_medication_record.domain.medication.MedicationSchedule
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -45,8 +46,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-// 미복용 회차 재알림을 예약하는 간격(ms)
-private const val RepeatInterval = 5 * 60_000L
 // 회차 문구의 기본 크기와 알림 한 번당 증가폭(sp)
 private const val RepeatBaseTextSize = 16
 private const val RepeatTextSizeStep = 2
@@ -71,6 +70,8 @@ class MedicationReminderScheduler @Inject constructor(
     @param:ApplicationContext private val context: Context,
     // 예약할 회차를 조회하고 지난 미복용 회차를 보충하는 Room DAO
     private val dao: MedicationDao,
+    // 사용자가 옵션 화면에서 지정한 알림·아이콘 설정 저장소
+    private val settingsRepository: AppSettingsRepository,
 ) {
     // 기기의 AlarmManager. 복약 시각, 다음 날 첫 알림과 자정 갱신을 등록한다.
     private val alarms = requireNotNull(context.getSystemService(AlarmManager::class.java))
@@ -124,6 +125,7 @@ class MedicationReminderScheduler @Inject constructor(
     // 복용 완료 직후 남은 복용 기간이 7·3·1일이면 해당 약의 남은 일수 안내 알림을 추가로 표시한다.
     internal suspend fun notifyLowSupplyIfNeeded(recordId: Long, today: String) = withContext(Dispatchers.IO) {
         try {
+            if (!settingsRepository.current().lowSupplyAlertEnabled) return@withContext
             if (!canPostNotifications()) return@withContext
             val record = dao.getIntake(recordId)?.record ?: return@withContext
             if (record.takenAt == null || record.cancelledAt != null) return@withContext
@@ -177,6 +179,8 @@ class MedicationReminderScheduler @Inject constructor(
             val pending = pendingRecords.mapNotNull { record ->
                 format.parse("${record.scheduledDate} ${record.scheduledTime}")?.time?.let { record to it }
             }
+            val settings = settingsRepository.current()
+            val repeatIntervalMs = settings.repeatIntervalMinutes * 60_000L
             // 현재 시각까지 복용 예정 시각이 이미 도래한 미복용 회차 목록
             val due = pending.filter { (_, time) -> time <= now }
             // 오늘 복용 시각이 된 미완료 회차가 있으면 주홍색 아이콘으로 전환한다.
@@ -223,8 +227,8 @@ class MedicationReminderScheduler @Inject constructor(
                     val tag = notificationTag(record.id)
                     // 이 회차의 알림을 마지막으로 표시한 시각(ms)
                     val lastShown = preferences.getLong(tag, 0)
-                    // 마지막 알림 표시 시각에 반복 간격을 더한 예약 시각(ms)
-                    val repeatAt = lastShown + RepeatInterval
+                    // 재알림이 켜져 있을 때 마지막 표시 시각에 설정된 간격을 더한 예약 시각(ms)
+                    val repeatAt = if (repeatIntervalMs > 0L) lastShown + repeatIntervalMs else Long.MAX_VALUE
                     if (restoreNotifications || lastShown < time || lastShown > now || repeatAt <= now) {
                         // 기존 버전에서 표시 시각만 저장된 알림은 한 번 표시한 것으로 이어받는다.
                         val countKey = RepeatCountPrefix + tag
@@ -236,7 +240,7 @@ class MedicationReminderScheduler @Inject constructor(
                             putLong(tag, now)
                             putInt(countKey, count)
                         }
-                        now + RepeatInterval
+                        if (repeatIntervalMs > 0L) now + repeatIntervalMs else midnight
                     } else {
                         repeatAt
                     }
