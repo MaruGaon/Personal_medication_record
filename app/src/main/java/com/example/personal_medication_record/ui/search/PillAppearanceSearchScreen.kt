@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.sp
 import com.example.personal_medication_record.R
 import com.example.personal_medication_record.domain.catalog.PillAppearanceFilters
 import com.example.personal_medication_record.ui.localizedContentDescription
+import com.example.personal_medication_record.ui.theme.LocalAppDarkTheme
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -84,14 +85,62 @@ private val filtersSaver = listSaver<PillAppearanceFilters, Any>(
     },
 )
 
-// 검색 파란색
-private val SearchBlue = Color(0xFF2167F3)
-// 검색 글자색
-private val SearchInk = Color(0xFF18253D)
-// 검색 힌트
-private val SearchHint = Color(0xFF656E80)
-// 검색 테두리
-private val SearchBorder = Color(0xFFD5DAE5)
+// 낱알 특징 검색 화면의 라이트/다크 테마 색상 묶음
+private data class AppearanceSearchPalette(
+    val bgTop: Color,
+    val bgBottom: Color,
+    val surface: Color,
+    val blue: Color,
+    val buttonBlue: Color,
+    val ink: Color,
+    val hint: Color,
+    val border: Color,
+    val headerCircle: Color,
+    val labelChipBg: Color,
+    val chipSelectedBg: Color,
+    val chipUnselectedBg: Color,
+    val transparentDotBg: Color,
+    val shapeMarkColor: Color,
+)
+
+private val LightAppearanceSearchPalette = AppearanceSearchPalette(
+    bgTop = Color(0xFFEAF0FB),
+    bgBottom = Color(0xFFF5F6FC),
+    surface = Color.White,
+    blue = Color(0xFF2167F3),
+    buttonBlue = Color(0xFF2167F3),
+    ink = Color(0xFF18253D),
+    hint = Color(0xFF656E80),
+    border = Color(0xFFD5DAE5),
+    headerCircle = Color(0xFFDFEAFC),
+    labelChipBg = Color(0xFFEDF1FC),
+    chipSelectedBg = Color(0xFFEAF1FF),
+    chipUnselectedBg = Color(0xFFFCFCFE),
+    transparentDotBg = Color(0xFFF1F2F5),
+    shapeMarkColor = Color(0xFF8E929C),
+)
+
+private val DarkAppearanceSearchPalette = AppearanceSearchPalette(
+    bgTop = Color(0xFF0E1117),
+    bgBottom = Color(0xFF121721),
+    surface = Color(0xFF1A1F29),
+    blue = Color(0xFF60A5FA),
+    buttonBlue = Color(0xFF2F76FF),
+    ink = Color(0xFFF1F5F9),
+    hint = Color(0xFF9CA3AF),
+    border = Color(0xFF343D4E),
+    headerCircle = Color(0xFF1E2B40),
+    labelChipBg = Color(0xFF242C3B),
+    chipSelectedBg = Color(0xFF1D2E4D),
+    chipUnselectedBg = Color(0xFF232A36),
+    transparentDotBg = Color(0xFF2D3545),
+    shapeMarkColor = Color(0xFFA8B3C4),
+)
+
+@Composable
+private fun appearanceSearchPalette(): AppearanceSearchPalette =
+    if (LocalAppDarkTheme.current) DarkAppearanceSearchPalette else LightAppearanceSearchPalette
+
 // 특징 검색 입력란과 버튼의 모서리 모양
 private val FieldShape = RoundedCornerShape(8.dp)
 
@@ -121,9 +170,10 @@ internal fun PillAppearanceSearchScreen(
     }
     // 입력란 포커스를 이동하거나 해제하는 Compose 객체
     val focusManager = LocalFocusManager.current
+    val palette = appearanceSearchPalette()
     Column(
         modifier.fillMaxSize().background(
-            Brush.verticalGradient(listOf(Color(0xFFEAF0FB), Color(0xFFF5F6FC))),
+            Brush.verticalGradient(listOf(palette.bgTop, palette.bgBottom)),
         ).imePadding(),
     ) {
         Column(
@@ -152,7 +202,7 @@ internal fun PillAppearanceSearchScreen(
                 }
             }
             SearchSection(stringResource(R.string.colors)) {
-                Text(stringResource(R.string.pill_colors_help), color = SearchHint, fontSize = 12.sp)
+                Text(stringResource(R.string.pill_colors_help), color = palette.hint, fontSize = 12.sp)
                 OptionGrid(pillColors.keys.toList()) { name, chipModifier ->
                     // labelRes는 화면 표시 문구 리소스 ID · swatch는 색상 버튼 옆에 보여 줄 색 견본
                     val (labelRes, swatch) = pillColors.getValue(name)
@@ -182,15 +232,15 @@ internal fun PillAppearanceSearchScreen(
             }
         }
         Row(
-            Modifier.fillMaxWidth().background(Color(0xFFF5F6FC)).padding(horizontal = 16.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().background(palette.bgBottom).padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             OutlinedButton(
                 onClick = { filters = PillAppearanceFilters(); focusManager.clearFocus() },
                 modifier = Modifier.weight(1f).heightIn(min = 44.dp),
                 shape = FieldShape,
-                border = BorderStroke(1.dp, SearchBorder),
-                colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White, contentColor = SearchInk),
+                border = BorderStroke(1.dp, palette.border),
+                colors = ButtonDefaults.outlinedButtonColors(containerColor = palette.surface, contentColor = palette.ink),
             ) { Text(stringResource(R.string.reset_filters), fontWeight = FontWeight.Bold) }
             Button(
                 onClick = {
@@ -200,7 +250,7 @@ internal fun PillAppearanceSearchScreen(
                 enabled = filters.hasCriteria,
                 modifier = Modifier.weight(1f).heightIn(min = 44.dp),
                 shape = FieldShape,
-                colors = ButtonDefaults.buttonColors(containerColor = SearchBlue),
+                colors = ButtonDefaults.buttonColors(containerColor = palette.buttonBlue, contentColor = Color.White),
             ) { Text(stringResource(R.string.search), fontWeight = FontWeight.Bold) }
         }
     }
@@ -212,20 +262,21 @@ private fun AppearanceHeader(
     // 상단 왼쪽 뒤로가기 아이콘 버튼을 눌렀을 때 호출하는 콜백
     onBack: () -> Unit,
 ) {
+    val palette = appearanceSearchPalette()
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBack, modifier = Modifier.localizedContentDescription(stringResource(R.string.back))) {
             Canvas(Modifier.size(18.dp)) {
                 // 검색 폼의 아이콘 또는 구획을 그릴 때 사용하는 왼쪽 좌표.
                 val left = Offset(size.width * .3f, size.height * .5f)
-                drawLine(SearchInk, Offset(size.width * .7f, size.height * .12f), left, 2.dp.toPx(), StrokeCap.Round)
-                drawLine(SearchInk, left, Offset(size.width * .7f, size.height * .88f), 2.dp.toPx(), StrokeCap.Round)
+                drawLine(palette.ink, Offset(size.width * .7f, size.height * .12f), left, 2.dp.toPx(), StrokeCap.Round)
+                drawLine(palette.ink, left, Offset(size.width * .7f, size.height * .88f), 2.dp.toPx(), StrokeCap.Round)
             }
         }
         Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.pill_search_title), color = SearchInk, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
-            Text(stringResource(R.string.pill_search_help), color = SearchHint, fontSize = 13.sp)
+            Text(stringResource(R.string.pill_search_title), color = palette.ink, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+            Text(stringResource(R.string.pill_search_help), color = palette.hint, fontSize = 13.sp)
         }
-        Box(Modifier.size(86.dp).background(Color(0xFFDFEAFC), CircleShape)) {
+        Box(Modifier.size(86.dp).background(palette.headerCircle, CircleShape)) {
             Image(painterResource(R.drawable.history_header_medicine), contentDescription = null, modifier = Modifier.fillMaxSize())
         }
     }
@@ -239,7 +290,8 @@ private fun SearchSection(
     // 섹션 카드 내부에 세로로 배치할 입력 항목 컴포저블 슬롯
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp), color = Color.White, shadowElevation = 1.dp) {
+    val palette = appearanceSearchPalette()
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp), color = palette.surface, shadowElevation = 1.dp) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             if (title != null) SectionTitle(title)
             content()
@@ -253,7 +305,8 @@ private fun SectionTitle(
     // 섹션 카드 상단에 굵게 표시할 제목 문자열
     text: String,
 ) {
-    Text(text, color = SearchInk, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+    val palette = appearanceSearchPalette()
+    Text(text, color = palette.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
 }
 
 // 앞면·뒷면 식별문자 필드와 정확히 일치 옵션을 그린다.
@@ -270,6 +323,7 @@ private fun ImprintField(
     // '정확히 일치' 체크박스 상태가 바뀔 때 새 Boolean 값을 전달하는 콜백
     onExact: (Boolean) -> Unit,
 ) {
+    val palette = appearanceSearchPalette()
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         SearchInput(value, onValue, label, Modifier.weight(1f))
         Row(
@@ -278,8 +332,12 @@ private fun ImprintField(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Checkbox(exact, onCheckedChange = null, colors = CheckboxDefaults.colors(checkedColor = SearchBlue))
-            Text(stringResource(R.string.pill_exact), color = SearchInk, fontSize = 12.sp)
+            Checkbox(
+                exact,
+                onCheckedChange = null,
+                colors = CheckboxDefaults.colors(checkedColor = palette.blue, uncheckedColor = palette.hint),
+            )
+            Text(stringResource(R.string.pill_exact), color = palette.ink, fontSize = 12.sp)
         }
     }
 }
@@ -296,22 +354,23 @@ private fun SearchInput(
     // 입력란 크기·가중치 등 레이아웃을 지정하는 Modifier
     modifier: Modifier = Modifier,
 ) {
+    val palette = appearanceSearchPalette()
     // OCR 문자열 스타일
-    val textStyle = MaterialTheme.typography.bodySmall.copy(color = SearchInk)
+    val textStyle = MaterialTheme.typography.bodySmall.copy(color = palette.ink)
     BasicTextField(
         value = value,
         onValueChange = onValue,
         modifier = modifier.fillMaxWidth().semantics { contentDescription = hint },
         singleLine = true,
         textStyle = textStyle,
-        cursorBrush = SolidColor(SearchBlue),
+        cursorBrush = SolidColor(palette.blue),
         decorationBox = { field ->
             Box(
-                Modifier.fillMaxWidth().heightIn(min = 36.dp).border(1.dp, SearchBorder, FieldShape)
+                Modifier.fillMaxWidth().heightIn(min = 36.dp).border(1.dp, palette.border, FieldShape)
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                if (value.isEmpty()) Text(hint, style = textStyle.copy(color = SearchHint), maxLines = 1)
+                if (value.isEmpty()) Text(hint, style = textStyle.copy(color = palette.hint), maxLines = 1)
                 field()
             }
         },
@@ -360,9 +419,10 @@ private fun OptionRow(
     // 옵션 칩을 눌렀을 때 새로 선택된 키(재클릭 해제 시 빈 문자열)를 전달하는 콜백
     onSelected: (String) -> Unit,
 ) {
+    val palette = appearanceSearchPalette()
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, modifier = Modifier.background(Color(0xFFEDF1FC), FieldShape).padding(horizontal = 8.dp, vertical = 5.dp),
-            color = SearchHint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Text(label, modifier = Modifier.background(palette.labelChipBg, FieldShape).padding(horizontal = 8.dp, vertical = 5.dp),
+            color = palette.hint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         OptionGrid(options.keys.toList(), modifier = Modifier.weight(1f), maxColumns = 4, minimumChipWidth = 62.dp) { option, chipModifier ->
             OptionChip(stringResource(options.getValue(option)), option == selected,
                 { onSelected(if (option == selected) "" else option) }, chipModifier)
@@ -385,19 +445,20 @@ private fun OptionChip(
     // 라벨 앞에 함께 표시할 색상 견본 또는 모양 아이콘 슬롯(없으면 null)
     icon: (@Composable () -> Unit)? = null,
 ) {
+    val palette = appearanceSearchPalette()
     Surface(
         selected = selected,
         onClick = onClick,
         modifier = modifier.heightIn(min = 32.dp),
         shape = FieldShape,
-        color = if (selected) Color(0xFFEAF1FF) else Color(0xFFFCFCFE),
-        border = BorderStroke(1.dp, if (selected) SearchBlue else SearchBorder),
+        color = if (selected) palette.chipSelectedBg else palette.chipUnselectedBg,
+        border = BorderStroke(1.dp, if (selected) palette.blue else palette.border),
     ) {
         Row(Modifier.padding(PaddingValues(horizontal = 4.dp, vertical = 4.dp)),
             horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically) {
             icon?.invoke()
-            Text(label, color = if (selected) SearchBlue else SearchInk, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+            Text(label, color = if (selected) palette.blue else palette.ink, fontSize = 11.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
@@ -428,12 +489,13 @@ private fun ColorDot(
     // 원형 견본으로 표시할 낱알 색상 값
     color: Color,
 ) {
+    val palette = appearanceSearchPalette()
     Canvas(Modifier.size(10.dp)) {
-        drawCircle(if (color == Color.Transparent) Color(0xFFF1F2F5) else color)
-        if (color == Color.White || color == Color.Transparent) {
-            drawCircle(SearchBorder, style = Stroke(width = 1.dp.toPx()))
+        drawCircle(if (color == Color.Transparent) palette.transparentDotBg else color)
+        if (color == Color.White || color == Color.Transparent || color == Color(0xFF171B21)) {
+            drawCircle(palette.border, style = Stroke(width = 1.dp.toPx()))
         }
-        if (color == Color.Transparent) drawLine(SearchBorder, Offset(size.width * .2f, size.height * .2f),
+        if (color == Color.Transparent) drawLine(palette.border, Offset(size.width * .2f, size.height * .2f),
             Offset(size.width * .8f, size.height * .8f), 1.dp.toPx())
     }
 }
@@ -475,9 +537,9 @@ private fun ShapeMark(
     // Canvas에 윤곽을 그릴 낱알 모양 이름(원형, 타원형, 장방형 등)
     name: String,
 ) {
+    // 낱알 검색의 선택 칩 또는 모양 아이콘에 사용하는 표시 색.
+    val color = appearanceSearchPalette().shapeMarkColor
     Canvas(Modifier.size(12.dp)) {
-        // 낱알 검색의 선택 칩 또는 모양 아이콘에 사용하는 표시 색.
-        val color = Color(0xFF8E929C)
         // 가로 크기
         val horizontalSize = Size(size.width, size.height * .6f)
         when (name) {

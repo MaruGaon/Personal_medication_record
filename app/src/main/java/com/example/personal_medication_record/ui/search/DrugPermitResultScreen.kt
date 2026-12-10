@@ -61,6 +61,7 @@ import com.example.personal_medication_record.domain.drug.DrugPermitDetail
 import com.example.personal_medication_record.domain.drug.DrugPermitPage
 import com.example.personal_medication_record.domain.network.ApiFailureReason
 import com.example.personal_medication_record.domain.network.ApiResult
+import com.example.personal_medication_record.ui.theme.LocalAppDarkTheme
 import java.io.IOException
 import java.io.StringReader
 import java.util.UUID
@@ -69,16 +70,55 @@ import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserException
 
-// 허가정보 상세 화면에 사용하는 배경색
-private val PermitBackground = Color(0xFFF4F7FC)
-// 허가정보 상세 화면의 기본 글자색
-private val PermitInk = Color(0xFF142541)
-// 허가정보 상세 화면의 보조 글자색
-private val PermitMuted = Color(0xFF52627A)
-// 허가정보 상세 화면의 링크와 강조에 사용하는 파란색
-private val PermitBlue = Color(0xFF1854B8)
-// 허가정보 상세 화면의 구분선 색
-private val PermitBorder = Color(0xFFE3EAF5)
+// 허가정보 상세 화면의 라이트/다크 테마 색상 묶음
+private data class PermitPalette(
+    val background: Color,
+    val surface: Color,
+    val subSurface: Color,
+    val ink: Color,
+    val muted: Color,
+    val blue: Color,
+    val border: Color,
+    val badgeBg: Color,
+    val heroBase: Color,
+    val heroGradStart: Color,
+    val heroGradEnd: Color,
+    val chipBg: Color,
+)
+
+private val LightPermitPalette = PermitPalette(
+    background = Color(0xFFF4F7FC),
+    surface = Color.White,
+    subSurface = Color(0xFFF4F7FC),
+    ink = Color(0xFF142541),
+    muted = Color(0xFF52627A),
+    blue = Color(0xFF1854B8),
+    border = Color(0xFFE3EAF5),
+    badgeBg = Color(0xFFE5EEFF),
+    heroBase = Color(0xFFE4EEFF),
+    heroGradStart = Color(0xFFE5EEFF),
+    heroGradEnd = Color(0xFFF0F7FF),
+    chipBg = Color.White,
+)
+
+private val DarkPermitPalette = PermitPalette(
+    background = Color(0xFF0E1117),
+    surface = Color(0xFF1A1F29),
+    subSurface = Color(0xFF232A36),
+    ink = Color(0xFFF1F5F9),
+    muted = Color(0xFF9CA3AF),
+    blue = Color(0xFF60A5FA),
+    border = Color(0xFF2D3545),
+    badgeBg = Color(0xFF223452),
+    heroBase = Color(0xFF1B273A),
+    heroGradStart = Color(0xFF1E2B40),
+    heroGradEnd = Color(0xFF162030),
+    chipBg = Color(0xFF253248),
+)
+
+@Composable
+private fun permitPalette(): PermitPalette = if (LocalAppDarkTheme.current) DarkPermitPalette else LightPermitPalette
+
 // 성분 코드
 private val IngredientCode = Regex("""\[[A-Z]\d+]""")
 
@@ -152,17 +192,18 @@ internal fun DrugPermitResultScreen(
     }
     BackHandler(onBack = goBack)
 
+    val palette = permitPalette()
     Column(
-        modifier.fillMaxSize().background(PermitBackground),
+        modifier.fillMaxSize().background(palette.background),
     ) {
-        Surface(color = Color.White) {
+        Surface(color = palette.surface) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 TextButton(onClick = goBack) {
-                    Text(stringResource(R.string.back_arrow), color = PermitBlue)
+                    Text(stringResource(R.string.back_arrow), color = palette.blue)
                 }
                 Text(
                     when {
@@ -173,7 +214,7 @@ internal fun DrugPermitResultScreen(
                     modifier = Modifier.semantics { heading() },
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    color = PermitInk,
+                    color = palette.ink,
                 )
             }
         }
@@ -194,8 +235,8 @@ internal fun DrugPermitResultScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        CircularProgressIndicator(Modifier.size(28.dp), color = PermitBlue)
-                        Text(stringResource(R.string.permit_loading), color = PermitMuted)
+                        CircularProgressIndicator(Modifier.size(28.dp), color = palette.blue)
+                        Text(stringResource(R.string.permit_loading), color = palette.muted)
                     }
                     is ApiResult.Failure -> PermitCard(stringResource(R.string.permit_load_error)) {
                         // 조회 오류 종류를 사용자가 이해할 수 있게 표시할 문구.
@@ -204,20 +245,20 @@ internal fun DrugPermitResultScreen(
                             ApiFailureReason.MISSING_API_KEY -> stringResource(R.string.permit_configuration_error)
                             else -> stringResource(R.string.permit_retry_help)
                         }
-                        Text(message, color = PermitMuted)
+                        Text(message, color = palette.muted)
                         // 허가 조회가 실패했을 때 사용자에게 보여 줄 HTTP 또는 서비스 코드.
                         val code = response.httpCode?.let { stringResource(R.string.permit_http_code, it) }
                             ?: response.serviceCode?.let { stringResource(R.string.permit_api_code, it) }
-                        code?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = PermitMuted) }
-                        TextButton(onClick = { model.permit.load(request, retry = true) }) { Text(stringResource(R.string.retry), color = PermitBlue) }
+                        code?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = palette.muted) }
+                        TextButton(onClick = { model.permit.load(request, retry = true) }) { Text(stringResource(R.string.retry), color = palette.blue) }
                         if (pageNumber > 1) {
-                            TextButton(onClick = { pageNumber-- }) { Text(stringResource(R.string.permit_previous_page), color = PermitBlue) }
+                            TextButton(onClick = { pageNumber-- }) { Text(stringResource(R.string.permit_previous_page), color = palette.blue) }
                         }
                     }
                     else -> PermitCard(stringResource(R.string.permit_empty_title)) {
-                        Text(stringResource(R.string.permit_empty_message), color = PermitMuted)
+                        Text(stringResource(R.string.permit_empty_message), color = palette.muted)
                         if (pageNumber > 1) {
-                            TextButton(onClick = { pageNumber-- }) { Text(stringResource(R.string.permit_previous_page), color = PermitBlue) }
+                            TextButton(onClick = { pageNumber-- }) { Text(stringResource(R.string.permit_previous_page), color = palette.blue) }
                         }
                     }
                 }
@@ -238,6 +279,7 @@ private fun PermitResultList(
     // 이전/다음 페이지 버튼을 눌렀을 때 이동할 페이지 번호를 전달하는 콜백
     onPageChange: (Int) -> Unit,
 ) {
+    val palette = permitPalette()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         state = listState,
@@ -250,7 +292,7 @@ private fun PermitResultList(
             Text(
                 stringResource(R.string.permit_results_label, page.query, count),
                 style = MaterialTheme.typography.titleMedium,
-                color = PermitInk,
+                color = palette.ink,
                 fontWeight = FontWeight.Bold,
             )
         }
@@ -259,7 +301,7 @@ private fun PermitResultList(
                 onClick = { onSelect(detail) },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                color = Color.White,
+                color = palette.surface,
             ) {
                 Row(
                     Modifier.padding(16.dp),
@@ -267,12 +309,12 @@ private fun PermitResultList(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(detail.itemName, fontWeight = FontWeight.SemiBold, color = PermitInk)
+                        Text(detail.itemName, fontWeight = FontWeight.SemiBold, color = palette.ink)
                         detail.manufacturer?.let {
-                            Text(it, style = MaterialTheme.typography.bodySmall, color = PermitMuted)
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = palette.muted)
                         }
                     }
-                    Text(stringResource(R.string.chevron), style = MaterialTheme.typography.titleLarge, color = PermitBlue)
+                    Text(stringResource(R.string.chevron), style = MaterialTheme.typography.titleLarge, color = palette.blue)
                 }
             }
         }
@@ -287,7 +329,7 @@ private fun PermitResultList(
                         onClick = { onPageChange(page.pageNo - 1) },
                         enabled = page.pageNo > 1,
                     ) { Text(stringResource(R.string.previous)) }
-                    Text(stringResource(R.string.page_number, page.pageNo), color = PermitMuted)
+                    Text(stringResource(R.string.page_number, page.pageNo), color = palette.muted)
                     TextButton(
                         onClick = { onPageChange(page.pageNo + 1) },
                         enabled = page.hasNextPage == true,
@@ -310,6 +352,7 @@ private fun PermitDetailContent(
     // 효능·용법·주의사항 문서 항목을 눌렀을 때 선택된 문서 종류를 전달하는 콜백
     onDocumentSelected: (PermitDocument) -> Unit,
 ) {
+    val palette = permitPalette()
     // 허가 API 원료·성분 필드를 읽기 쉬운 줄로 나눈 목록.
     val ingredients = remember(detail.ingredients) {
         detail.ingredients.orEmpty().split('|').map(String::trim).filter(String::isNotEmpty)
@@ -341,11 +384,11 @@ private fun PermitDetailContent(
                 PermitCard(stringResource(R.string.permit_ingredients)) {
                     PermitFact(stringResource(R.string.permit_main_ingredient), mainIngredients)
                     if (ingredients.isNotEmpty()) {
-                        HorizontalDivider(color = PermitBorder)
+                        HorizontalDivider(color = palette.border)
                         SelectionContainer {
                             Text(
                                 ingredients.joinToString("\n"),
-                                color = PermitInk,
+                                color = palette.ink,
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                         }
@@ -360,24 +403,24 @@ private fun PermitDetailContent(
                         Surface(
                             onClick = { onDocumentSelected(document) },
                             shape = RoundedCornerShape(14.dp),
-                            color = PermitBackground,
+                            color = palette.subSurface,
                         ) {
                             Row(
                                 Modifier.fillMaxWidth().padding(12.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Surface(shape = RoundedCornerShape(10.dp), color = Color(0xFFE5EEFF)) {
+                                Surface(shape = RoundedCornerShape(10.dp), color = palette.badgeBg) {
                                     Text(
                                         document.marker, Modifier.padding(9.dp),
-                                        color = PermitBlue, fontWeight = FontWeight.Bold,
+                                        color = palette.blue, fontWeight = FontWeight.Bold,
                                     )
                                 }
                                 Column(Modifier.weight(1f)) {
-                                    Text(stringResource(document.titleRes), fontWeight = FontWeight.SemiBold, color = PermitInk)
-                                    Text(stringResource(document.subtitleRes), style = MaterialTheme.typography.bodySmall, color = PermitMuted)
+                                    Text(stringResource(document.titleRes), fontWeight = FontWeight.SemiBold, color = palette.ink)
+                                    Text(stringResource(document.subtitleRes), style = MaterialTheme.typography.bodySmall, color = palette.muted)
                                 }
-                                Text(stringResource(R.string.chevron), style = MaterialTheme.typography.titleLarge, color = PermitBlue)
+                                Text(stringResource(R.string.chevron), style = MaterialTheme.typography.titleLarge, color = palette.blue)
                             }
                         }
                     }
@@ -398,7 +441,7 @@ private fun PermitDetailContent(
                 stringResource(R.string.permit_source),
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
                 style = MaterialTheme.typography.labelMedium,
-                color = PermitMuted,
+                color = palette.muted,
             )
         }
     }
@@ -412,21 +455,22 @@ private fun PermitHero(
     // 상단 라벨에 함께 표시할 검색어 문자열
     query: String,
 ) {
-    Surface(shape = RoundedCornerShape(24.dp), color = Color(0xFFE4EEFF)) {
+    val palette = permitPalette()
+    Surface(shape = RoundedCornerShape(24.dp), color = palette.heroBase) {
         Column(
             Modifier.fillMaxWidth()
-                .background(Brush.linearGradient(listOf(Color(0xFFE5EEFF), Color(0xFFF0F7FF))))
+                .background(Brush.linearGradient(listOf(palette.heroGradStart, palette.heroGradEnd)))
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(stringResource(R.string.permit_query, query), style = MaterialTheme.typography.labelLarge, color = PermitBlue)
+                    Text(stringResource(R.string.permit_query, query), style = MaterialTheme.typography.labelLarge, color = palette.blue)
                     detail.professionalClassification?.let { classification ->
-                        Surface(shape = RoundedCornerShape(50), color = Color.White) {
+                        Surface(shape = RoundedCornerShape(50), color = palette.chipBg) {
                             Text(
                                 classification, Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                style = MaterialTheme.typography.labelMedium, color = PermitBlue,
+                                style = MaterialTheme.typography.labelMedium, color = palette.blue,
                             )
                         }
                     }
@@ -442,10 +486,10 @@ private fun PermitHero(
                 modifier = Modifier.semantics { heading() },
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
-                color = PermitInk,
+                color = palette.ink,
             )
             detail.englishName?.let {
-                Text(it, style = MaterialTheme.typography.bodyMedium, color = PermitMuted)
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = palette.muted)
             }
         }
     }
@@ -459,11 +503,12 @@ private fun PermitCard(
     // 카드 제목 아래에 배치할 본문 컴포저블 슬롯
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = Color.White) {
+    val palette = permitPalette()
+    Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = palette.surface) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
                 title, modifier = Modifier.semantics { heading() },
-                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = PermitInk,
+                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = palette.ink,
             )
             content()
         }
@@ -479,9 +524,10 @@ private fun PermitFact(
     value: String?,
 ) {
     if (value == null) return
+    val palette = permitPalette()
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = PermitMuted)
-        Text(value, style = MaterialTheme.typography.bodyMedium, color = PermitInk)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = palette.muted)
+        Text(value, style = MaterialTheme.typography.bodyMedium, color = palette.ink)
     }
 }
 
@@ -493,6 +539,7 @@ private fun PermitDocumentReader(
     // 현재 화면에 표시할 허가사항 문서 종류(효능·용법·주의사항)
     document: PermitDocument,
 ) {
+    val palette = permitPalette()
     // 가공 전 OCR 문자열
     val rawText = detail.documentText(document)
     // 문서 본문을 나눈 문단 및 표 블록 목록
@@ -507,15 +554,15 @@ private fun PermitDocumentReader(
     ) {
         item {
             PermitCard(detail.itemName) {
-                Text(stringResource(R.string.permit_document_source), style = MaterialTheme.typography.bodySmall, color = PermitMuted)
+                Text(stringResource(R.string.permit_document_source), style = MaterialTheme.typography.bodySmall, color = palette.muted)
             }
         }
         when (/* 의약품 허가정보 조회에서 사용하는 내용 */ val content = blocks) {
             null -> item {
-                Text(stringResource(R.string.permit_document_loading), Modifier.padding(16.dp), color = PermitMuted)
+                Text(stringResource(R.string.permit_document_loading), Modifier.padding(16.dp), color = palette.muted)
             }
             emptyList<PermitDocumentBlock>() -> item {
-                Text(stringResource(R.string.permit_document_empty), Modifier.padding(16.dp), color = PermitMuted)
+                Text(stringResource(R.string.permit_document_empty), Modifier.padding(16.dp), color = palette.muted)
             }
             else -> items(content) { block ->
                 when (block) {
@@ -523,15 +570,15 @@ private fun PermitDocumentReader(
                     is PermitDocumentBlock.Paragraph -> SelectionContainer {
                         Text(
                             block.text,
-                            Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 16.dp, vertical = 7.dp),
+                            Modifier.fillMaxWidth().background(palette.surface).padding(horizontal = 16.dp, vertical = 7.dp),
                             style = MaterialTheme.typography.bodyLarge,
-                            color = PermitInk,
+                            color = palette.ink,
                         )
                     }
                     PermitDocumentBlock.UnsupportedTable -> Text(
                         stringResource(R.string.permit_table_unsupported),
-                        Modifier.fillMaxWidth().background(PermitBackground).padding(16.dp),
-                        color = PermitMuted,
+                        Modifier.fillMaxWidth().background(palette.subSurface).padding(16.dp),
+                        color = palette.muted,
                     )
                 }
             }
@@ -545,6 +592,7 @@ private fun PermitTable(
     // 표의 각 행을 구성하는 셀 문자열 목록의 리스트
     rows: List<List<String>>,
 ) {
+    val palette = permitPalette()
     // 허가사항 표를 그릴 때 필요한 최대 열 수.
     val columns = rows.maxOf { it.size }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
@@ -554,7 +602,7 @@ private fun PermitTable(
         val otherWidth = maxOf((this.maxWidth - firstWidth - columns.dp) / (columns - 1).coerceAtLeast(1), 88.dp)
         SelectionContainer {
             Column(
-                Modifier.horizontalScroll(rememberScrollState()).background(PermitBorder).padding(1.dp),
+                Modifier.horizontalScroll(rememberScrollState()).background(palette.border).padding(1.dp),
                 verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
                 rows.forEachIndexed { rowIndex, cells ->
@@ -570,11 +618,11 @@ private fun PermitTable(
                                 modifier = Modifier
                                     .width(if (column == 0 && columns > 1) firstWidth else otherWidth)
                                     .fillMaxHeight()
-                                    .background(if (highlighted) PermitBackground else Color.White)
+                                    .background(if (highlighted) palette.subSurface else palette.surface)
                                     .padding(horizontal = 9.dp, vertical = 7.dp),
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal,
-                                color = PermitInk,
+                                color = palette.ink,
                             )
                         }
                     }
