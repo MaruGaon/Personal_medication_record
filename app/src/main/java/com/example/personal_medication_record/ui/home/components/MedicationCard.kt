@@ -18,12 +18,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,6 +41,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -50,6 +56,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.personal_medication_record.R
 import com.example.personal_medication_record.ui.home.MedicationUiItem
+
+// 삭제 확인 팝업을 띄우기 위해 필요한 최소 오른쪽 스와이프 비율(카드 너비의 75%)
+private const val DeleteSwipeThreshold = 0.75f
 
 // 홈에 약 회차 한 개를 표시한다. 탭으로 복용 상태 변경, 길게 눌러 상세, 오른쪽 밀기로 삭제 확인을 연결한다.
 @Composable
@@ -87,18 +96,26 @@ internal fun MedicationCard(
         )
         return
     }
+    // 카드 가로 너비(px). 빠른 플링에서도 실제로 75% 이상 당겼는지 검증할 때 사용한다.
+    var cardWidthPx by remember { mutableFloatStateOf(0f) }
+    // confirmValueChange 내부에서 현재 이동 거리(offset)를 읽기 위한 스와이프 상태 참조
+    var swipeStateRef by remember { mutableStateOf<SwipeToDismissBoxState?>(null) }
     // 스와이프 상태
     val swipeState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
-            if (value == SwipeToDismissBoxValue.StartToEnd) currentOnSwipeDelete?.invoke()
+            if (value == SwipeToDismissBoxValue.StartToEnd) {
+                val offset = runCatching { swipeStateRef?.requireOffset() ?: 0f }.getOrDefault(0f)
+                val reachedThreshold = cardWidthPx > 0f && offset >= cardWidthPx * DeleteSwipeThreshold
+                if (reachedThreshold) currentOnSwipeDelete?.invoke()
+            }
             // 확인 팝업만 열고 카드는 원위치로 되돌린다. 실제 삭제는 확인 후 실행한다.
             false
         },
-        positionalThreshold = { distance -> distance * .35f },
-    )
+        positionalThreshold = { distance -> distance * DeleteSwipeThreshold },
+    ).also { swipeStateRef = it }
     SwipeToDismissBox(
         state = swipeState,
-        modifier = modifier.fillMaxWidth().semantics {
+        modifier = modifier.fillMaxWidth().onSizeChanged { cardWidthPx = it.width.toFloat() }.semantics {
             currentOnSwipeDelete?.let { delete ->
                 customActions = listOf(CustomAccessibilityAction(deleteActionLabel) { delete(); true })
             }
