@@ -31,6 +31,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.personal_medication_record.R
+import com.example.personal_medication_record.ui.theme.LocalAppDarkTheme
 
 enum class MainTab(/* 화면 표시 문구 리소스 ID */ val labelRes: Int) {
     SEARCH(R.string.search),
@@ -49,12 +50,13 @@ fun FloatingBottomNavigationBar(
     // 하단 바 외부 레이아웃을 지정하는 Modifier
     modifier: Modifier = Modifier,
 ) {
+    val isDark = LocalAppDarkTheme.current
     Box(
         modifier = modifier.fillMaxWidth().navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Surface(
-            color = Color.White,
+            color = if (isDark) Color(0xFF1A1F29) else Color.White,
             shape = RoundedCornerShape(28.dp),
             shadowElevation = 8.dp,
         ) {
@@ -67,12 +69,20 @@ fun FloatingBottomNavigationBar(
                     val selected = selectedTab == tab
                     // 배경
                     val background by animateColorAsState(
-                        if (selected) Color(0xFF1677FF) else Color(0xFFF3F5F8),
+                        when {
+                            selected -> Color(0xFF1677FF)
+                            isDark -> Color(0xFF252B37)
+                            else -> Color(0xFFF3F5F8)
+                        },
                         label = "tabBackground",
                     )
                     // 전경
                     val foreground by animateColorAsState(
-                        if (selected) Color.White else Color(0xFF536074),
+                        when {
+                            selected -> Color.White
+                            isDark -> Color(0xFF9CA3AF)
+                            else -> Color(0xFF536074)
+                        },
                         label = "tabForeground",
                     )
                     Row(

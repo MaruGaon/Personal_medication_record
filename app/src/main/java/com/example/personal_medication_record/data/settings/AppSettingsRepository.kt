@@ -9,6 +9,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+/** 앱 전체 화면 테마 모드. */
+enum class AppThemeMode {
+    // 기기의 시스템 다크 모드 설정을 따른다.
+    SYSTEM,
+    // 항상 밝은(라이트) 테마를 사용한다.
+    LIGHT,
+    // 항상 어두운(다크) 테마를 사용한다.
+    DARK,
+}
+
 /** 홈 화면 약 목록의 정렬 기준. */
 enum class HomeMedicationSortOrder {
     // 아직 복용하지 않은 약을 위에, 복용 완료한 약을 아래에 배치한다(같은 상태끼리는 예정 시각순).
@@ -27,6 +37,8 @@ data class AppSettings(
     val hideMedicationNameInNotification: Boolean = false,
     // 홈 화면 약 목록 정렬 방식(미복용순 / 시간순)
     val homeMedicationSortOrder: HomeMedicationSortOrder = HomeMedicationSortOrder.UNTAKEN_FIRST,
+    // 앱 화면 테마 모드(시스템 설정 / 라이트 / 다크)
+    val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
 ) {
     companion object {
         const val DEFAULT_REPEAT_INTERVAL_MINUTES = 5
@@ -88,6 +100,14 @@ class AppSettingsRepository @Inject constructor(
         mutableSettings.value = mutableSettings.value.copy(homeMedicationSortOrder = order)
     }
 
+    fun setThemeMode(
+        // 앱 전체에 적용할 화면 테마 모드(시스템 설정 / 라이트 / 다크)
+        mode: AppThemeMode,
+    ) {
+        preferences.edit { putString(KEY_THEME_MODE, mode.name) }
+        mutableSettings.value = mutableSettings.value.copy(themeMode = mode)
+    }
+
     private fun readSettings(): AppSettings {
         val rawMinutes = preferences.getInt(KEY_REPEAT_INTERVAL_MINUTES, AppSettings.DEFAULT_REPEAT_INTERVAL_MINUTES)
         val minutes = if (rawMinutes in AppSettings.SUPPORTED_REPEAT_MINUTES) {
@@ -109,11 +129,15 @@ class AppSettingsRepository @Inject constructor(
         val rawOrder = preferences.getString(KEY_HOME_SORT_ORDER, null)
         val sortOrder = HomeMedicationSortOrder.entries.firstOrNull { it.name == rawOrder }
             ?: HomeMedicationSortOrder.UNTAKEN_FIRST
+        val rawTheme = preferences.getString(KEY_THEME_MODE, null)
+        val themeMode = AppThemeMode.entries.firstOrNull { it.name == rawTheme }
+            ?: AppThemeMode.SYSTEM
         return AppSettings(
             repeatIntervalMinutes = minutes,
             lowSupplyAlertDays = lowSupplyDays,
             hideMedicationNameInNotification = preferences.getBoolean(KEY_HIDE_MEDICATION_NAME_IN_NOTIFICATION, false),
             homeMedicationSortOrder = sortOrder,
+            themeMode = themeMode,
         )
     }
 
@@ -124,5 +148,6 @@ class AppSettingsRepository @Inject constructor(
         const val KEY_LOW_SUPPLY_ALERT_DAYS = "low_supply_alert_days"
         const val KEY_HIDE_MEDICATION_NAME_IN_NOTIFICATION = "hide_medication_name_in_notification"
         const val KEY_HOME_SORT_ORDER = "home_sort_order"
+        const val KEY_THEME_MODE = "theme_mode"
     }
 }

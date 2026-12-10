@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.personal_medication_record.R
 import com.example.personal_medication_record.ui.localizedContentDescription
+import com.example.personal_medication_record.ui.theme.LocalAppDarkTheme
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -151,21 +152,27 @@ private fun DateItem(
     // 항목 너비 등 레이아웃을 지정하는 Modifier
     modifier: Modifier = Modifier,
 ) {
+    val isDark = LocalAppDarkTheme.current
     // 홈에서 선택된 날짜의 글자와 원형 배경에 쓰는 강조색.
-    val blue = Color(0xFF2F80ED)
+    val blue = if (isDark) Color(0xFF5CA4FF) else Color(0xFF2F80ED)
     val todayOutline = isToday && !selected
     // 배경 색상
     val backgroundColor by animateColorAsState(
         targetValue = when {
-            selected -> blue
+            selected -> Color(0xFF2F80ED)
             todayOutline -> Color.Transparent
+            isDark -> Color(0xFF1F2633)
             else -> Color(0xFFF3F5F8)
         },
         label = "dateBackground",
     )
     // 날짜나 횟수 숫자를 표시하는 글자색
     val numberColor by animateColorAsState(
-        targetValue = if (selected) Color.White else Color(0xFF3E4A5B),
+        targetValue = when {
+            selected -> Color.White
+            isDark -> Color(0xFFE5E7EB)
+            else -> Color(0xFF3E4A5B)
+        },
         label = "dateNumber",
     )
 
@@ -189,6 +196,7 @@ private fun DateItem(
             color = when {
                 selected -> blue
                 isToday -> Color(0xFF469DCD)
+                isDark -> Color(0xFF9CA3AF)
                 else -> Color(0xFF536074)
             },
             fontSize = 16.sp,

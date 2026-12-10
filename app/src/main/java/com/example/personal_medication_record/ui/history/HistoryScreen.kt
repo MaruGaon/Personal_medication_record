@@ -36,6 +36,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.personal_medication_record.R
+import com.example.personal_medication_record.ui.theme.LocalAppDarkTheme
 
 /** 월 변경 이벤트를 호출부에 전달하고 해당 월의 조회 결과를 표시한다. */
 // 기록 탭에 캘린더, 월간 현황, 약 목록과 최근 기록을 순서대로 표시한다.
@@ -54,9 +55,12 @@ fun HistoryScreen(
     // 캘린더에서 일정이 있는 날짜를 탭했을 때 날짜 키(yyyy-MM-dd)를 전달하는 콜백
     onDateSelected: ((String) -> Unit)? = null,
 ) {
+    val isDark = LocalAppDarkTheme.current
+    val backgroundColors = if (isDark) listOf(Color(0xFF0E1117), Color(0xFF0E1117)) else listOf(Color(0xFFF0F8FF), Color(0xFFF7F9FC))
+    val mutedColor = if (isDark) Color(0xFF9CA3AF) else Color(0xFF62718C)
     Column(
         modifier = modifier.fillMaxSize().testTag("history_screen")
-            .background(Brush.verticalGradient(listOf(Color(0xFFF0F8FF), Color(0xFFF7F9FC))))
+            .background(Brush.verticalGradient(backgroundColors))
             .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -74,10 +78,10 @@ fun HistoryScreen(
                 TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
             }
             uiState.dailySummaries.isEmpty() -> Text(stringResource(R.string.history_empty_month),
-                color = Color(0xFF62718C), modifier = Modifier.testTag("history_empty"))
+                color = mutedColor, modifier = Modifier.testTag("history_empty"))
         }
         Text(stringResource(R.string.history_status_explanation),
-            color = Color(0xFF62718C), fontSize = 12.sp)
+            color = mutedColor, fontSize = 12.sp)
         if (!uiState.isLoading && (uiState.loadError == null || uiState.dailySummaries.isNotEmpty())) {
             MonthlyMedicationOverviewCard(uiState)
         }
@@ -92,9 +96,11 @@ private fun HistoryHeader(
     // 이번 달 또는 지정 연월 안내 문구를 결정할 현재 표시 연월
     month: HistoryMonth,
 ) {
+    val isDark = LocalAppDarkTheme.current
+    val glowColor = if (isDark) Color(0xFF1D3557) else Color(0xFFD7EEFF)
     Box(Modifier.fillMaxWidth().heightIn(min = 124.dp)) {
         Box(Modifier.align(Alignment.TopEnd).size(128.dp).background(
-            Brush.radialGradient(listOf(Color(0xFFD7EEFF), Color(0x00D7EEFF))), CircleShape))
+            Brush.radialGradient(listOf(glowColor, glowColor.copy(alpha = 0f))), CircleShape))
         Image(
             painter = painterResource(R.drawable.history_header_medicine),
             contentDescription = null,
@@ -103,9 +109,10 @@ private fun HistoryHeader(
         )
         Column(Modifier.padding(top = 14.dp, end = 110.dp, bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(stringResource(R.string.history_title), fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF101E36))
+            Text(stringResource(R.string.history_title), fontSize = 32.sp, fontWeight = FontWeight.ExtraBold,
+                color = if (isDark) Color(0xFFF1F5F9) else Color(0xFF101E36))
             Text(if (month == HistoryMonth.current()) stringResource(R.string.history_current_month_help) else stringResource(R.string.history_month_help, month.year, month.month), fontSize = 14.sp, lineHeight = 21.sp,
-                color = Color(0xFF62718C))
+                color = if (isDark) Color(0xFF9CA3AF) else Color(0xFF62718C))
         }
     }
 }

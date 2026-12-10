@@ -70,23 +70,35 @@ import com.example.personal_medication_record.BuildConfig
 import com.example.personal_medication_record.R
 import com.example.personal_medication_record.data.reminder.MedicationReminderScheduler
 import com.example.personal_medication_record.data.settings.AppSettings
+import com.example.personal_medication_record.data.settings.AppThemeMode
 import com.example.personal_medication_record.data.settings.HomeMedicationSortOrder
 import com.example.personal_medication_record.ui.localizedContentDescription
+import com.example.personal_medication_record.ui.theme.LocalAppDarkTheme
 
-// 삼성 One UI 라이트 설정 화면 배경색
-private val OneUiBackground = Color(0xFFF6F6F8)
-// One UI 카드 표면 순백색
-private val OneUiCardSurface = Color(0xFFFFFFFF)
+// 삼성 One UI 라이트·다크 설정 화면 배경색
+private val OneUiBackground: Color
+    @Composable get() = if (LocalAppDarkTheme.current) Color(0xFF000000) else Color(0xFFF6F6F8)
+// One UI 카드 표면색
+private val OneUiCardSurface: Color
+    @Composable get() = if (LocalAppDarkTheme.current) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
+// One UI 다이얼로그 표면색
+private val OneUiDialogSurface: Color
+    @Composable get() = if (LocalAppDarkTheme.current) Color(0xFF242426) else Color(0xFFFCFCFE)
 // One UI 기본 본문·제목 글자색
-private val OneUiInk = Color(0xFF010102)
+private val OneUiInk: Color
+    @Composable get() = if (LocalAppDarkTheme.current) Color(0xFFF5F5F7) else Color(0xFF010102)
 // One UI 보조 설명·섹션 헤더 글자색
-private val OneUiSecondaryInk = Color(0xFF6B7280)
+private val OneUiSecondaryInk: Color
+    @Composable get() = if (LocalAppDarkTheme.current) Color(0xFF9CA3AF) else Color(0xFF6B7280)
 // One UI 시그니처 강조 블루
-private val OneUiBlue = Color(0xFF0381FE)
+private val OneUiBlue: Color
+    @Composable get() = if (LocalAppDarkTheme.current) Color(0xFF3B9EFF) else Color(0xFF0381FE)
 // One UI 카드 내부 구분선 색상
-private val OneUiDivider = Color(0xFFE9ECF1)
+private val OneUiDivider: Color
+    @Composable get() = if (LocalAppDarkTheme.current) Color(0xFF2C2C2E) else Color(0xFFE9ECF1)
 // One UI 비활성 스위치 트랙 색상
-private val OneUiSwitchOffTrack = Color(0xFFC7CBD1)
+private val OneUiSwitchOffTrack: Color
+    @Composable get() = if (LocalAppDarkTheme.current) Color(0xFF4B5563) else Color(0xFFC7CBD1)
 
 /** Hilt ViewModel과 연결되는 옵션 화면 진입점. */
 @Composable
@@ -108,6 +120,7 @@ internal fun SettingsScreen(
         onLowSupplyAlertDaysSelected = viewModel::setLowSupplyAlertDays,
         onHideMedicationNameChanged = viewModel::setHideMedicationNameInNotification,
         onHomeSortOrderSelected = viewModel::setHomeMedicationSortOrder,
+        onThemeModeSelected = viewModel::setThemeMode,
         onOpenLockScreenNotifications = {
             viewModel.prepareNotificationChannel()
             context.openLockScreenNotificationSettings()
@@ -135,6 +148,8 @@ internal fun SettingsContent(
     onHideMedicationNameChanged: (Boolean) -> Unit,
     // 홈 화면 약 목록 정렬 방식 선택 다이얼로그에서 고른 정렬 기준을 저장하는 콜백
     onHomeSortOrderSelected: (HomeMedicationSortOrder) -> Unit,
+    // 화면 테마 선택 다이얼로그에서 고른 테마 모드(시스템 설정 / 라이트 / 다크)를 저장하는 콜백
+    onThemeModeSelected: (AppThemeMode) -> Unit,
     // '잠금화면 알림 내용 설정' 행 클릭 시 Android 알림 채널 설정(잠금화면 표시) 화면을 여는 콜백
     onOpenLockScreenNotifications: () -> Unit,
     // '시스템 알림 설정' 행 클릭 시 Android 앱 알림 설정 화면을 여는 콜백
@@ -158,6 +173,7 @@ internal fun SettingsContent(
     var pickingRepeatInterval by rememberSaveable { mutableStateOf(false) }
     var pickingLowSupplyDays by rememberSaveable { mutableStateOf(false) }
     var pickingHomeSortOrder by rememberSaveable { mutableStateOf(false) }
+    var pickingThemeMode by rememberSaveable { mutableStateOf(false) }
 
     Column(
         modifier = modifier.fillMaxSize().background(OneUiBackground).testTag("settings_screen"),
@@ -256,6 +272,14 @@ internal fun SettingsContent(
                 OneUiSectionHeader(stringResource(R.string.settings_section_home))
                 OneUiSettingsCard {
                     OneUiActionRow(
+                        title = stringResource(R.string.settings_theme_mode),
+                        subtitle = themeModeLabel(settings.themeMode),
+                        subtitleColor = OneUiBlue,
+                        onClick = { pickingThemeMode = true },
+                        modifier = Modifier.testTag("settings_theme_mode"),
+                    )
+                    OneUiItemDivider()
+                    OneUiActionRow(
                         title = stringResource(R.string.settings_home_sort_order),
                         subtitle = homeSortOrderLabel(settings.homeMedicationSortOrder),
                         subtitleColor = OneUiBlue,
@@ -316,6 +340,17 @@ internal fun SettingsContent(
                 onHomeSortOrderSelected(order)
             },
             onDismiss = { pickingHomeSortOrder = false },
+        )
+    }
+
+    if (pickingThemeMode) {
+        OneUiThemeModeDialog(
+            selectedMode = settings.themeMode,
+            onSelect = { mode ->
+                pickingThemeMode = false
+                onThemeModeSelected(mode)
+            },
+            onDismiss = { pickingThemeMode = false },
         )
     }
 }
@@ -469,7 +504,7 @@ private fun OneUiRepeatIntervalDialog(
             Surface(
                 modifier = Modifier.widthIn(max = 380.dp).fillMaxWidth(),
                 shape = RoundedCornerShape(28.dp),
-                color = Color(0xFFFCFCFE),
+                color = OneUiDialogSurface,
                 shadowElevation = 8.dp,
             ) {
                 Column(Modifier.padding(top = 24.dp, bottom = 12.dp)) {
@@ -567,7 +602,7 @@ private fun OneUiHomeSortOrderDialog(
             Surface(
                 modifier = Modifier.widthIn(max = 380.dp).fillMaxWidth(),
                 shape = RoundedCornerShape(28.dp),
-                color = Color(0xFFFCFCFE),
+                color = OneUiDialogSurface,
                 shadowElevation = 8.dp,
             ) {
                 Column(Modifier.padding(top = 24.dp, bottom = 12.dp)) {
@@ -651,7 +686,7 @@ private fun OneUiLowSupplyDaysDialog(
             Surface(
                 modifier = Modifier.widthIn(max = 380.dp).fillMaxWidth(),
                 shape = RoundedCornerShape(28.dp),
-                color = Color(0xFFFCFCFE),
+                color = OneUiDialogSurface,
                 shadowElevation = 8.dp,
             ) {
                 Column(Modifier.padding(top = 24.dp, bottom = 12.dp)) {
@@ -750,6 +785,89 @@ private fun lowSupplyAlertDaysLabel(
 }
 
 @Composable
+private fun OneUiThemeModeDialog(
+    // 현재 선택되어 있는 앱 화면 테마 모드
+    selectedMode: AppThemeMode,
+    // 테마 모드를 골랐을 때 선택된 값을 전달하는 콜백
+    onSelect: (AppThemeMode) -> Unit,
+    // 다이얼로그를 닫을 때 호출하는 콜백
+    onDismiss: () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(Modifier.padding(horizontal = 20.dp, vertical = 24.dp)) {
+            Surface(
+                modifier = Modifier.widthIn(max = 380.dp).fillMaxWidth(),
+                shape = RoundedCornerShape(28.dp),
+                color = OneUiDialogSurface,
+                shadowElevation = 8.dp,
+            ) {
+                Column(Modifier.padding(top = 24.dp, bottom = 12.dp)) {
+                    Text(
+                        text = stringResource(R.string.settings_theme_mode_dialog_title),
+                        color = OneUiInk,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    AppThemeMode.entries.forEach { mode ->
+                        val selected = mode == selectedMode
+                        Row(
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                                .clickable(role = Role.RadioButton) { onSelect(mode) }
+                                .padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            RadioButton(
+                                selected = selected,
+                                onClick = { onSelect(mode) },
+                                colors = RadioButtonDefaults.colors(
+                                    selectedColor = OneUiBlue,
+                                    unselectedColor = OneUiSecondaryInk,
+                                ),
+                            )
+                            Text(
+                                text = themeModeLabel(mode),
+                                color = if (selected) OneUiBlue else OneUiInk,
+                                fontSize = 16.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        TextButton(onClick = onDismiss) {
+                            Text(
+                                text = stringResource(R.string.cancel),
+                                color = OneUiBlue,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun themeModeLabel(
+    // 화면 문구로 변환할 앱 테마 모드
+    mode: AppThemeMode,
+): String = when (mode) {
+    AppThemeMode.SYSTEM -> stringResource(R.string.settings_theme_system)
+    AppThemeMode.LIGHT -> stringResource(R.string.settings_theme_light)
+    AppThemeMode.DARK -> stringResource(R.string.settings_theme_dark)
+}
+
+@Composable
 private fun homeSortOrderLabel(
     // 화면 문구로 변환할 홈 약 목록 정렬 방식
     order: HomeMedicationSortOrder,
@@ -813,6 +931,7 @@ private fun SettingsScreenPreview() {
             onLowSupplyAlertDaysSelected = {},
             onHideMedicationNameChanged = {},
             onHomeSortOrderSelected = {},
+            onThemeModeSelected = {},
             onOpenLockScreenNotifications = {},
             onOpenSystemNotifications = {},
             onOpenAppPermissions = {},

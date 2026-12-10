@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import com.example.personal_medication_record.R
 import com.example.personal_medication_record.ui.localizedContentDescription
 import com.example.personal_medication_record.ui.medication.MedicationWeekday
+import com.example.personal_medication_record.ui.theme.LocalAppDarkTheme
 
 // 기록 화면에 선택 월의 날짜 칸, 상태 범례 및 월 이동을 표시한다.
 @Composable
@@ -56,18 +57,19 @@ fun MonthlyMedicationCalendar(
     // 달력 날짜를 주 단위로 나눈 목록
     val weeks = remember(month) { calendarDays(month).chunked(7) }
 
+    val isDark = LocalAppDarkTheme.current
     Surface(modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
-        color = Color.White, shadowElevation = 3.dp) {
+        color = if (isDark) Color(0xFF1A1F29) else Color.White, shadowElevation = 3.dp) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(R.string.history_calendar_title, month.month), fontWeight = FontWeight.Bold, fontSize = 18.sp,
-                    color = Color(0xFF101E36), modifier = Modifier.weight(1f))
-                Surface(color = Color(0xFFF0F7FF), shape = CircleShape) {
+                    color = if (isDark) Color(0xFFF1F5F9) else Color(0xFF101E36), modifier = Modifier.weight(1f))
+                Surface(color = if (isDark) Color(0xFF252B37) else Color(0xFFF0F7FF), shape = CircleShape) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         MonthArrow(previous = true, enabled = month.canMovePrevious,
                             onClick = { onMonthChanged(month.previous()) })
                         Text(stringResource(R.string.calendar_year_month, month.year, month.month), fontSize = 12.sp, fontWeight = FontWeight.Medium,
-                            color = Color(0xFF172C50), modifier = Modifier.testTag("history_month"))
+                            color = if (isDark) Color(0xFFE5E7EB) else Color(0xFF172C50), modifier = Modifier.testTag("history_month"))
                         MonthArrow(previous = false, enabled = month.canMoveNext,
                             onClick = { onMonthChanged(month.next()) })
                     }
@@ -76,7 +78,7 @@ fun MonthlyMedicationCalendar(
             Row(Modifier.fillMaxWidth()) {
                 MedicationWeekday.entries.forEach { weekday ->
                     Text(stringResource(weekday.labelRes), modifier = Modifier.weight(1f), textAlign = TextAlign.Center,
-                        fontSize = 14.sp, color = Color(0xFF536789))
+                        fontSize = 14.sp, color = if (isDark) Color(0xFF9CA3AF) else Color(0xFF536789))
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -101,11 +103,11 @@ fun MonthlyMedicationCalendar(
             Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 listOf(DayIntakeStatus.COMPLETED, DayIntakeStatus.PARTIAL, DayIntakeStatus.MISSED)
                     .forEachIndexed { index, status ->
-                        if (index > 0) VerticalDivider(Modifier.height(16.dp), color = Color(0xFFDDE7F4))
+                        if (index > 0) VerticalDivider(Modifier.height(16.dp), color = if (isDark) Color(0xFF2E3747) else Color(0xFFDDE7F4))
                         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
                             verticalAlignment = Alignment.CenterVertically) {
                             IntakeStatusIcon(status, Modifier.size(17.dp))
-                            Text(stringResource(status.labelRes), fontSize = 11.sp, color = Color(0xFF435879))
+                            Text(stringResource(status.labelRes), fontSize = 11.sp, color = if (isDark) Color(0xFF9CA3AF) else Color(0xFF435879))
                         }
                     }
             }
@@ -123,13 +125,15 @@ private fun MonthArrow(
     // 화살표 버튼을 눌렀을 때 월 이동을 실행하는 콜백
     onClick: () -> Unit,
 ) {
+    val isDark = LocalAppDarkTheme.current
+    val baseArrowColor = if (isDark) Color(0xFFCBD5E1) else Color(0xFF244773)
     IconButton(onClick = onClick, enabled = enabled,
         modifier = Modifier.size(40.dp).localizedContentDescription(if (previous) stringResource(R.string.previous_month) else stringResource(R.string.next_month))) {
         Canvas(Modifier.size(16.dp)) {
             // 스와이프나 이동 방향을 나타내는 값
             val direction = if (previous) -1 else 1
             // 달력 복용 상태 아이콘에 사용할 강조색.
-            val color = Color(0xFF244773).copy(alpha = if (enabled) 1f else .3f)
+            val color = baseArrowColor.copy(alpha = if (enabled) 1f else .3f)
             // 화살표 끝점 또는 현재 표시할 안내
             val tip = Offset(center.x + direction * size.width * .2f, center.y)
             drawLine(color, Offset(center.x - direction * size.width * .15f, size.height * .15f),
@@ -152,12 +156,15 @@ private fun CalendarDay(
     // 날짜 칸을 탭했을 때 호출하는 콜백(일정이 없거나 클릭 불가 시 null)
     onClick: (() -> Unit)? = null,
 ) {
+    val isDark = LocalAppDarkTheme.current
     // 날짜 칸의 복용 상태나 월 소속을 표시하는 배경색.
-    val background = if (!day.isCurrentMonth) Color(0xFFF5F7FA) else when (status) {
-        DayIntakeStatus.COMPLETED -> Color(0xFFEAF4FF)
-        DayIntakeStatus.PARTIAL -> Color(0xFFFFF6E2)
-        DayIntakeStatus.MISSED -> Color(0xFFFFEEF1)
-        DayIntakeStatus.NO_SCHEDULE -> Color(0xFFF5F7FA)
+    val background = if (!day.isCurrentMonth) {
+        if (isDark) Color(0xFF1F2530) else Color(0xFFF5F7FA)
+    } else when (status) {
+        DayIntakeStatus.COMPLETED -> if (isDark) Color(0xFF1A2D47) else Color(0xFFEAF4FF)
+        DayIntakeStatus.PARTIAL -> if (isDark) Color(0xFF3B2F18) else Color(0xFFFFF6E2)
+        DayIntakeStatus.MISSED -> if (isDark) Color(0xFF3B1E26) else Color(0xFFFFEEF1)
+        DayIntakeStatus.NO_SCHEDULE -> if (isDark) Color(0xFF232A36) else Color(0xFFF5F7FA)
     }
     Box(modifier.aspectRatio(1f).padding(2.dp).testTag("history_day_${day.dateKey}")
         .localizedContentDescription(
@@ -171,12 +178,18 @@ private fun CalendarDay(
         if (day.isCurrentMonth && status != DayIntakeStatus.NO_SCHEDULE) {
             Column(Modifier.fillMaxSize().padding(vertical = 2.dp).clearAndSetSemantics {},
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
-                Text(day.day.toString(), fontSize = 12.sp, lineHeight = 14.sp, color = Color(0xFF142340))
+                Text(day.day.toString(), fontSize = 12.sp, lineHeight = 14.sp,
+                    color = if (isDark) Color(0xFFF1F5F9) else Color(0xFF142340))
                 IntakeStatusIcon(status, Modifier.size(16.dp), filled = status != DayIntakeStatus.MISSED)
             }
         } else {
             Text(day.day.toString(), fontSize = 13.sp,
-                color = if (day.isCurrentMonth) Color(0xFF667995) else Color(0xFFB9C5D6),
+                color = when {
+                    day.isCurrentMonth && isDark -> Color(0xFF9CA3AF)
+                    day.isCurrentMonth -> Color(0xFF667995)
+                    isDark -> Color(0xFF4B5563)
+                    else -> Color(0xFFB9C5D6)
+                },
                 modifier = Modifier.clearAndSetSemantics {})
         }
     }

@@ -379,6 +379,11 @@
     <string name="settings_home_sort_untaken_first_desc">아직 복용하지 않은 약을 위에 표시</string>
     <string name="settings_home_sort_scheduled_time">시간순</string>
     <string name="settings_home_sort_scheduled_time_desc">복용 여부와 관계없이 예정 시각순으로 표시</string>
+    <string name="settings_theme_mode">화면 테마</string>
+    <string name="settings_theme_mode_dialog_title">화면 테마 선택</string>
+    <string name="settings_theme_system">시스템 설정</string>
+    <string name="settings_theme_light">라이트 모드</string>
+    <string name="settings_theme_dark">다크 모드</string>
     <string name="settings_repeat_interval">재알림 간격</string>
     <string name="settings_repeat_interval_minutes">%1$d분마다</string>
     <string name="settings_repeat_interval_off">사용 안 함</string>

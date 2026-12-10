@@ -57,6 +57,7 @@ import com.example.personal_medication_record.ui.home.components.DateSelectorIte
 import com.example.personal_medication_record.ui.home.components.DateSelectorScrollRequest
 import com.example.personal_medication_record.ui.home.components.MedicationCard
 import com.example.personal_medication_record.ui.localizedContentDescription
+import com.example.personal_medication_record.ui.theme.LocalAppDarkTheme
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -145,9 +146,11 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item(key = "header", contentType = "header") {
+            val isDark = LocalAppDarkTheme.current
+            val glowColor = if (isDark) Color(0xFF1D3557) else Color(0xFFD7EEFF)
             Box(Modifier.fillMaxWidth().heightIn(min = 124.dp)) {
                 Box(Modifier.align(Alignment.TopEnd).padding(top = 18.dp).size(128.dp).background(
-                    Brush.radialGradient(listOf(Color(0xFFD7EEFF), Color(0x00D7EEFF))), CircleShape))
+                    Brush.radialGradient(listOf(glowColor, glowColor.copy(alpha = 0f))), CircleShape))
                 Image(
                     painter = painterResource(R.drawable.history_header_medicine),
                     contentDescription = null,
@@ -158,7 +161,7 @@ fun HomeScreen(
                     Surface(
                         modifier = Modifier.align(Alignment.TopEnd),
                         shape = CircleShape,
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.surface,
                         shadowElevation = 2.dp,
                     ) {
                         IconButton(
@@ -170,7 +173,7 @@ fun HomeScreen(
                             Icon(
                                 painter = painterResource(R.drawable.ic_settings),
                                 contentDescription = null,
-                                tint = Color(0xFF19234C),
+                                tint = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.size(22.dp),
                             )
                         }

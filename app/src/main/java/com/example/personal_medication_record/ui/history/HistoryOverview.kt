@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.personal_medication_record.R
+import com.example.personal_medication_record.ui.theme.LocalAppDarkTheme
 
 // 복용 완료 파란색
 private val CompletedBlue = Color(0xFF3388FF)
@@ -47,9 +48,14 @@ private val PartialYellow = Color(0xFFFFBD3E)
 // 미복용 빨간색
 private val MissedRed = Color(0xFFF26881)
 // 복약 현황의 제목이나 주요 수치에 쓰는 글자색
-private val HeadingColor = Color(0xFF101E36)
+private val HeadingColor: Color
+    @Composable get() = if (LocalAppDarkTheme.current) Color(0xFFF1F5F9) else Color(0xFF101E36)
 // 보조 문구 색상
-private val CaptionColor = Color(0xFF62718C)
+private val CaptionColor: Color
+    @Composable get() = if (LocalAppDarkTheme.current) Color(0xFF9CA3AF) else Color(0xFF62718C)
+// 기록 카드 표면색
+private val HistoryCardSurface: Color
+    @Composable get() = if (LocalAppDarkTheme.current) Color(0xFF1A1F29) else Color.White
 
 // 기록 탭에서 선택한 달의 복용률, 상태별 일수와 분포를 표시한다.
 @Composable
@@ -66,7 +72,7 @@ internal fun MonthlyMedicationOverviewCard(
     // 현재 월 여부
     val isCurrentMonth = month == HistoryMonth.current()
     Surface(modifier.fillMaxWidth().testTag("history_monthly_overview"),
-        shape = RoundedCornerShape(24.dp), color = Color.White, shadowElevation = 2.dp) {
+        shape = RoundedCornerShape(24.dp), color = HistoryCardSurface, shadowElevation = 2.dp) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(if (isCurrentMonth) stringResource(R.string.history_current_month) else stringResource(R.string.history_month, month.year, month.month),
@@ -74,13 +80,17 @@ internal fun MonthlyMedicationOverviewCard(
                 Text(stringResource(R.string.history_month_range, month.year, month.month, month.month, month.daysInMonth),
                     color = CaptionColor, fontSize = 12.sp)
             }
+            val isDark = LocalAppDarkTheme.current
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                Surface(Modifier.weight(1f).heightIn(min = 116.dp), color = Color(0xFFEDF5FF),
+                Surface(Modifier.weight(1f).heightIn(min = 116.dp),
+                    color = if (isDark) Color(0xFF1A2940) else Color(0xFFEDF5FF),
                     shape = RoundedCornerShape(14.dp)) {
                     Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)) {
                         AdherenceRing(overview.adherencePercent)
-                        Text(stringResource(R.string.adherence_rate), color = Color(0xFF244773), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.adherence_rate),
+                            color = if (isDark) Color(0xFF93C5FD) else Color(0xFF244773),
+                            fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 OverviewDayMetric(stringResource(R.string.taken), overview.completedDays, true, Modifier.weight(1f))
@@ -88,7 +98,8 @@ internal fun MonthlyMedicationOverviewCard(
             }
             Text(stringResource(R.string.adherence_count, overview.scheduledDoses, overview.takenDoses),
                 color = CaptionColor, fontSize = 12.sp, modifier = Modifier.testTag("history_monthly_dose_counts"))
-            Row(Modifier.fillMaxWidth().height(11.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFFEDF1F7))) {
+            Row(Modifier.fillMaxWidth().height(11.dp).clip(RoundedCornerShape(6.dp))
+                .background(if (isDark) Color(0xFF252B37) else Color(0xFFEDF1F7))) {
                 if (overview.completedDays > 0) Spacer(Modifier.weight(overview.completedDays.toFloat()).fillMaxHeight().background(CompletedBlue))
                 if (overview.partialDays > 0) Spacer(Modifier.weight(overview.partialDays.toFloat()).fillMaxHeight().background(PartialYellow))
                 if (overview.missedDays > 0) Spacer(Modifier.weight(overview.missedDays.toFloat()).fillMaxHeight().background(MissedRed))
@@ -115,9 +126,16 @@ private fun OverviewDayMetric(
     // 카드 너비 등 레이아웃을 지정하는 Modifier
     modifier: Modifier,
 ) {
+    val isDark = LocalAppDarkTheme.current
     // 완료 또는 미복용 상태의 카드와 배지 강조색.
     val color = if (completed) Color(0xFF17AA95) else Color(0xFFEF526D)
-    Surface(modifier.heightIn(min = 116.dp), color = if (completed) Color(0xFFEAF9F5) else Color(0xFFFFEFF2),
+    val cardBg = when {
+        completed && isDark -> Color(0xFF14302A)
+        completed -> Color(0xFFEAF9F5)
+        isDark -> Color(0xFF3A1D24)
+        else -> Color(0xFFFFEFF2)
+    }
+    Surface(modifier.heightIn(min = 116.dp), color = cardBg,
         shape = RoundedCornerShape(14.dp)) {
         Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)) {
@@ -134,11 +152,12 @@ private fun AdherenceRing(
     // 원형 진행률과 중앙 텍스트로 표시할 월간 복용률(0~100%)
     percent: Int,
 ) {
+    val trackColor = if (LocalAppDarkTheme.current) Color(0xFF283A52) else Color(0xFFD6E7FF)
     Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.matchParentSize().padding(4.dp)) {
             // 원형 복용률 그래프를 그릴 선 두께와 끝 모양.
             val stroke = Stroke(6.dp.toPx(), cap = StrokeCap.Round)
-            drawArc(Color(0xFFD6E7FF), 0f, 360f, false, style = stroke)
+            drawArc(trackColor, 0f, 360f, false, style = stroke)
             if (percent > 0) drawArc(CompletedBlue, -90f, percent * 3.6f, false, style = stroke)
         }
         Text(stringResource(R.string.percent, percent), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = HeadingColor)
@@ -178,7 +197,7 @@ internal fun HistoryMedicationSection(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
-        color = Color.White,
+        color = HistoryCardSurface,
         shadowElevation = 2.dp,
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -199,11 +218,12 @@ internal fun HistoryMedicationSection(
                 Text(stringResource(R.string.history_current_medications_empty), color = CaptionColor, fontSize = 13.sp)
             }
             MedicationNameRows(lists.current)
+            val isDark = LocalAppDarkTheme.current
             Surface(
                 onClick = { previousExpanded = !previousExpanded },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
-                color = Color(0xFFF0F7FF),
+                color = if (isDark) Color(0xFF252B37) else Color(0xFFF0F7FF),
             ) {
                 Row(
                     Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
@@ -240,11 +260,12 @@ private fun MedicationNameRows(
     names: List<String>,
 ) {
     if (names.isEmpty()) return
+    val rowBg = if (LocalAppDarkTheme.current) Color(0xFF222834) else Color(0xFFF7FAFE)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         names.forEach { name ->
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFFF7FAFE)).padding(horizontal = 12.dp, vertical = 10.dp),
+                    .background(rowBg).padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -268,7 +289,7 @@ internal fun RecentMedicationRecords(
     onRecordSelected: (HistoryIntakeItem) -> Unit = {},
 ) {
     Surface(modifier.fillMaxWidth().testTag("history_recent_records"),
-        shape = RoundedCornerShape(24.dp), color = Color.White, shadowElevation = 2.dp) {
+        shape = RoundedCornerShape(24.dp), color = HistoryCardSurface, shadowElevation = 2.dp) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.recent_intakes), modifier = Modifier.weight(1f),
@@ -298,17 +319,23 @@ private fun RecentMedicationRow(
     // 행을 탭했을 때 해당 날짜의 홈 복약 카드로 이동하기 위해 호출하는 콜백
     onClick: () -> Unit,
 ) {
+    val isDark = LocalAppDarkTheme.current
     // 완료 또는 미복용 상태의 카드와 배지 강조색.
     val color = if (record.isTaken) CompletedBlue else MissedRed
     // 최근 복용 기록의 상태 배지와 약 아이콘에 적용할 배경색.
-    val background = if (record.isTaken) Color(0xFFEAF4FF) else Color(0xFFFFEFF2)
+    val background = when {
+        record.isTaken && isDark -> Color(0xFF1A2D47)
+        record.isTaken -> Color(0xFFEAF4FF)
+        isDark -> Color(0xFF3B1E26)
+        else -> Color(0xFFFFEFF2)
+    }
     Surface(onClick = onClick, modifier = Modifier.fillMaxWidth().testTag("history_record_${record.id}"),
-        color = Color(0xFFFBFDFF), shape = RoundedCornerShape(14.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFEEF3FA))) {
+        color = if (isDark) Color(0xFF222834) else Color(0xFFFBFDFF), shape = RoundedCornerShape(14.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, if (isDark) Color(0xFF2E3747) else Color(0xFFEEF3FA))) {
         Row(Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             Text(record.dateLabel, Modifier.width(43.dp), fontSize = 11.sp, lineHeight = 17.sp,
-                color = Color(0xFF33496B), fontWeight = FontWeight.Medium)
+                color = if (isDark) Color(0xFFCBD5E1) else Color(0xFF33496B), fontWeight = FontWeight.Medium)
             Canvas(Modifier.size(30.dp).background(background, RoundedCornerShape(9.dp))) {
                 rotate(40f) {
                     drawLine(Color(0xFFDEE6F1), Offset(center.x, size.height * .24f), Offset(center.x, size.height * .76f),

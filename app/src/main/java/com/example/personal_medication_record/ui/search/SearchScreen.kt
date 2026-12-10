@@ -46,6 +46,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.personal_medication_record.R
+import com.example.personal_medication_record.ui.theme.LocalAppDarkTheme
 
 /** 검색 방법 선택 UI. 실제 검색 화면 연결은 각 클릭 콜백으로 전달한다. */
 // 검색 탭에서 이름 검색과 특징 검색 카드를 표시하고 카드 전체의 클릭을 각각 연결한다.
@@ -58,7 +59,8 @@ fun SearchScreen(
     // 외부(Scaffold 패딩 등)에서 전달하는 레이아웃 Modifier
     modifier: Modifier = Modifier,
 ) {
-    BoxWithConstraints(modifier.fillMaxSize().background(Color(0xFFF7F9FC))
+    val isDark = LocalAppDarkTheme.current
+    BoxWithConstraints(modifier.fillMaxSize().background(if (isDark) Color(0xFF0E1117) else Color(0xFFF7F9FC))
         .padding(horizontal = 12.dp, vertical = 8.dp).testTag("search_screen")) {
         // 현재 화면에서 레이아웃에 사용할 수 있는 세로 길이
         val viewportHeight = this.maxHeight
@@ -66,7 +68,7 @@ fun SearchScreen(
         val cardHeight = (this.maxHeight * .78f).coerceIn(430.dp, 600.dp)
         // 검색 카드의 글자와 그림을 줄일 좁은 화면인지 여부.
         val compact = this.maxWidth < 360.dp
-        Surface(Modifier.fillMaxSize(), color = Color.White, shape = RoundedCornerShape(28.dp)) {
+        Surface(Modifier.fillMaxSize(), color = if (isDark) Color(0xFF1A1F29) else Color.White, shape = RoundedCornerShape(28.dp)) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                 .heightIn(min = viewportHeight).padding(horizontal = 12.dp, vertical = 36.dp),
                 verticalArrangement = Arrangement.Center) {
@@ -95,21 +97,28 @@ private fun SearchMethodCard(
     // 카드 너비·높이 등 레이아웃을 지정하는 Modifier
     modifier: Modifier,
 ) {
+    val isDark = LocalAppDarkTheme.current
     // 강조
     val accent = if (appearance) Color(0xFF8058E8) else Color(0xFF237BFA)
+    val cardBg = when {
+        appearance && isDark -> Color(0xFF241E35)
+        appearance -> Color(0xFFF5F0FF)
+        isDark -> Color(0xFF1A273B)
+        else -> Color(0xFFEEF6FF)
+    }
     Surface(onClick = onClick, modifier = modifier.heightIn(min = minimumHeight)
         .testTag(if (appearance) "search_by_appearance" else "search_by_name"), shape = RoundedCornerShape(22.dp),
-        color = if (appearance) Color(0xFFF5F0FF) else Color(0xFFEEF6FF)) {
+        color = cardBg) {
         Column(Modifier.fillMaxHeight().padding(horizontal = if (compact) 12.dp else 14.dp, vertical = 20.dp)) {
             Spacer(Modifier.height(16.dp))
             MedicationSearchArtwork(appearance, Modifier.fillMaxWidth().height(if (compact) 136.dp else 156.dp))
             Spacer(Modifier.height(20.dp))
             Text(if (appearance) stringResource(R.string.search_appearance_title) else stringResource(R.string.search_name_title),
-                color = Color(0xFF151D30), fontSize = if (compact) 20.sp else 23.sp,
+                color = if (isDark) Color(0xFFF1F5F9) else Color(0xFF151D30), fontSize = if (compact) 20.sp else 23.sp,
                 lineHeight = if (compact) 29.sp else 32.sp, fontWeight = FontWeight.ExtraBold)
             Spacer(Modifier.height(16.dp))
             Text(if (appearance) stringResource(R.string.search_appearance_help) else stringResource(R.string.search_name_help),
-                color = Color(0xFF676D78), fontSize = if (compact) 13.sp else 15.sp, lineHeight = 24.sp)
+                color = if (isDark) Color(0xFF9CA3AF) else Color(0xFF676D78), fontSize = if (compact) 13.sp else 15.sp, lineHeight = 24.sp)
             Spacer(Modifier.weight(1f))
             Spacer(Modifier.height(24.dp))
             Row(

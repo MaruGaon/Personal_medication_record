@@ -6,18 +6,18 @@ import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.lightColorScheme
-import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -25,6 +25,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.personal_medication_record.data.reminder.MedicationReminderScheduler
+import com.example.personal_medication_record.data.settings.AppSettingsRepository
 import com.example.personal_medication_record.ui.MedicationRoot
 import com.example.personal_medication_record.ui.home.HomeViewModel
 import com.example.personal_medication_record.ui.history.HistoryViewModel
@@ -32,6 +33,8 @@ import com.example.personal_medication_record.ui.startup.DatabaseStartupScreen
 import com.example.personal_medication_record.ui.startup.DatabaseStartupState
 import com.example.personal_medication_record.ui.startup.DatabaseStartupViewModel
 import com.example.personal_medication_record.ui.startup.PermissionGuideScreen
+import com.example.personal_medication_record.ui.theme.LocalAppDarkTheme
+import com.example.personal_medication_record.ui.theme.MedicationAppTheme
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -39,6 +42,8 @@ import javax.inject.Inject
 class MainActivity : ComponentActivity() {
     // Room 복약 일정을 안드로이드 알람과 동기화하는 스케줄러
     @Inject lateinit var medicationReminders: MedicationReminderScheduler
+    // 앱 테마 등 사용자 옵션 설정을 제공하는 저장소
+    @Inject lateinit var appSettings: AppSettingsRepository
     // 개인 복약 DB 초기화 상태를 관리하는 ViewModel
     private val startupViewModel: DatabaseStartupViewModel by viewModels()
     // 홈 날짜 선택과 복약 목록 상태를 관리하는 ViewModel
@@ -89,12 +94,17 @@ class MainActivity : ComponentActivity() {
         exactAlarmsAllowed = medicationReminders.canScheduleExact()
         enableEdgeToEdge()
         setContent {
-            MaterialTheme(
-                colorScheme = lightColorScheme(
-                    primary = Color(0xFF2F80ED), background = Color(0xFFF7F9FC),
-                    surface = Color.White, onSurface = Color(0xFF101827),
-                ),
-            ) {
+            val settings by appSettings.settings.collectAsStateWithLifecycle()
+            MedicationAppTheme(themeMode = settings.themeMode) {
+                val isDark = LocalAppDarkTheme.current
+                LaunchedEffect(isDark) {
+                    val barStyle = if (isDark) {
+                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    }
+                    enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+                }
                 // 앱 초기 준비 진행 상태
                 val startup by startupViewModel.state.collectAsStateWithLifecycle()
                 if (startup != DatabaseStartupState.READY) {

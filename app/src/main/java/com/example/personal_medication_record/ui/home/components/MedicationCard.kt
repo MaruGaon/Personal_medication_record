@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.personal_medication_record.R
 import com.example.personal_medication_record.ui.home.MedicationUiItem
+import com.example.personal_medication_record.ui.theme.LocalAppDarkTheme
 
 // 삭제 확인 팝업을 띄우기 위해 필요한 최소 오른쪽 스와이프 비율(카드 너비의 75%)
 private const val DeleteSwipeThreshold = 0.75f
@@ -76,10 +77,21 @@ internal fun MedicationCard(
     // 현재 DB에 복용 상태를 저장 중이라 중복 탭을 막고 '저장 중…'을 표시할지 여부
     isChangingStatus: Boolean = false,
 ) {
+    val isDark = LocalAppDarkTheme.current
     // 상태 색상
-    val statusColor = if (medication.isTaken) Color(0xFF00A24F) else Color(0xFFEE3E43)
+    val statusColor = when {
+        medication.isTaken && isDark -> Color(0xFF34D399)
+        medication.isTaken -> Color(0xFF00A24F)
+        isDark -> Color(0xFFF87171)
+        else -> Color(0xFFEE3E43)
+    }
     // 상태 배경
-    val statusBackground = if (medication.isTaken) Color(0xFFDFF7EA) else Color(0xFFFFE9EA)
+    val statusBackground = when {
+        medication.isTaken && isDark -> Color(0xFF163628)
+        medication.isTaken -> Color(0xFFDFF7EA)
+        isDark -> Color(0xFF3B1D22)
+        else -> Color(0xFFFFE9EA)
+    }
     // 접근성 메뉴의 약 삭제 버튼에 제공할 설명
     val deleteActionLabel = stringResource(R.string.delete_medication)
     // 최신 삭제 콜백을 유지해 rememberSaveable 기반 스와이프 상태가 오래된 람다를 잡지 않도록 한다.
@@ -159,91 +171,103 @@ private fun MedicationCardSurface(
     // 카드 외부 레이아웃을 지정하는 Modifier
     modifier: Modifier = Modifier,
 ) {
-        Surface(
-            modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-                .combinedClickable(
-                    enabled = !isChangingStatus,
-                    role = Role.Button,
-                    onClickLabel = if (onTakenChanged != null) {
-                        stringResource(if (medication.isTaken) R.string.mark_missed else R.string.mark_taken)
-                    } else null,
-                    onLongClickLabel = stringResource(R.string.home_details_open),
-                    onClick = { onTakenChanged?.invoke(!medication.isTaken) },
-                    onLongClick = onLongClick,
-                ),
-            color = if (medication.isTaken) Color(0xFFF1FBF5) else Color.White,
-            shape = RoundedCornerShape(24.dp),
-            shadowElevation = 1.dp,
+    val isDark = LocalAppDarkTheme.current
+    val cardColor = when {
+        medication.isTaken && isDark -> Color(0xFF12261C)
+        medication.isTaken -> Color(0xFFF1FBF5)
+        isDark -> Color(0xFF1A1F29)
+        else -> Color.White
+    }
+    val timeTextColor = if (isDark) Color(0xFF9CA3AF) else Color(0xFF455164)
+    val titleTextColor = if (isDark) Color(0xFFF1F5F9) else Color(0xFF101827)
+    val subTextColor = if (isDark) Color(0xFFA0AEC0) else Color(0xFF647084)
+    Surface(
+        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+            .combinedClickable(
+                enabled = !isChangingStatus,
+                role = Role.Button,
+                onClickLabel = if (onTakenChanged != null) {
+                    stringResource(if (medication.isTaken) R.string.mark_missed else R.string.mark_taken)
+                } else null,
+                onLongClickLabel = stringResource(R.string.home_details_open),
+                onClick = { onTakenChanged?.invoke(!medication.isTaken) },
+                onLongClick = onLongClick,
+            ),
+        color = cardColor,
+        shape = RoundedCornerShape(24.dp),
+        shadowElevation = 1.dp,
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                modifier = Modifier.padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(Modifier.size(60.dp).background(statusBackground, CircleShape), contentAlignment = Alignment.Center) {
-                    Image(
-                        painter = painterResource(R.drawable.home_medication_capsule_v1),
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(48.dp),
+            Box(Modifier.size(60.dp).background(statusBackground, CircleShape), contentAlignment = Alignment.Center) {
+                Image(
+                    painter = painterResource(R.drawable.home_medication_capsule_v1),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(48.dp),
+                )
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(medication.timeLabel, color = timeTextColor, fontSize = 15.sp)
+                Text(medication.name, color = titleTextColor, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(buildAnnotatedString {
+                    withStyle(SpanStyle(color = subTextColor, fontSize = 14.sp)) {
+                        append(medication.doseLabel)
+                    }
+                    medication.remainingPeriodLabel?.let { remaining ->
+                        withStyle(SpanStyle(color = subTextColor, fontSize = 13.sp, fontWeight = FontWeight.Medium)) {
+                            append(" · $remaining")
+                        }
+                    }
+                }, lineHeight = 18.sp)
+                if (medication.isTaken) medication.takenTimeLabel?.let { time ->
+                    Text(
+                        text = time,
+                        color = statusColor,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        lineHeight = 16.sp,
                     )
                 }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(medication.timeLabel, color = Color(0xFF455164), fontSize = 15.sp)
-                    Text(medication.name, color = Color(0xFF101827), fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Text(buildAnnotatedString {
-                        withStyle(SpanStyle(color = Color(0xFF647084), fontSize = 14.sp)) {
-                            append(medication.doseLabel)
+            }
+            Surface(color = statusBackground, shape = RoundedCornerShape(14.dp)) {
+                Row(
+                    Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Canvas(Modifier.size(18.dp)) {
+                        // 선 너비
+                        val strokeWidth = 2.4.dp.toPx()
+                        if (medication.isTaken) {
+                            drawLine(statusColor, Offset(size.width * .12f, size.height * .5f),
+                                Offset(size.width * .4f, size.height * .78f), strokeWidth, StrokeCap.Round)
+                            drawLine(statusColor, Offset(size.width * .4f, size.height * .78f),
+                                Offset(size.width * .9f, size.height * .22f), strokeWidth, StrokeCap.Round)
+                        } else {
+                            drawCircle(statusColor, radius = size.minDimension * .43f, style = Stroke(strokeWidth))
+                            drawLine(statusColor, center, Offset(center.x, size.height * .25f), strokeWidth, StrokeCap.Round)
+                            drawLine(statusColor, center, Offset(size.width * .7f, size.height * .64f), strokeWidth, StrokeCap.Round)
                         }
-                        medication.remainingPeriodLabel?.let { remaining ->
-                            withStyle(SpanStyle(color = Color(0xFF647084), fontSize = 13.sp, fontWeight = FontWeight.Medium)) {
-                                append(" · $remaining")
-                            }
-                        }
-                    }, lineHeight = 18.sp)
-                    if (medication.isTaken) medication.takenTimeLabel?.let { time ->
-                        Text(
-                            text = time,
-                            color = statusColor,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            lineHeight = 16.sp,
-                        )
                     }
-                }
-                Surface(color = statusBackground, shape = RoundedCornerShape(14.dp)) {
-                    Row(Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Canvas(Modifier.size(18.dp)) {
-                            // 선 너비
-                            val strokeWidth = 2.4.dp.toPx()
-                            if (medication.isTaken) {
-                                drawLine(statusColor, Offset(size.width * .12f, size.height * .5f),
-                                    Offset(size.width * .4f, size.height * .78f), strokeWidth, StrokeCap.Round)
-                                drawLine(statusColor, Offset(size.width * .4f, size.height * .78f),
-                                    Offset(size.width * .9f, size.height * .22f), strokeWidth, StrokeCap.Round)
-                            } else {
-                                drawCircle(statusColor, radius = size.minDimension * .43f, style = Stroke(strokeWidth))
-                                drawLine(statusColor, center, Offset(center.x, size.height * .25f), strokeWidth, StrokeCap.Round)
-                                drawLine(statusColor, center, Offset(size.width * .7f, size.height * .64f), strokeWidth, StrokeCap.Round)
-                            }
-                        }
-                        Text(
-                            text = stringResource(when {
-                                isChangingStatus -> R.string.save_loading
-                                medication.isTaken -> R.string.taken
-                                else -> R.string.missed
-                            }),
-                            color = statusColor,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                        )
-                    }
+                    Text(
+                        text = stringResource(when {
+                            isChangingStatus -> R.string.save_loading
+                            medication.isTaken -> R.string.taken
+                            else -> R.string.missed
+                        }),
+                        color = statusColor,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                    )
                 }
             }
         }
     }
+}
 
 // 홈 목록 마지막에서 약 등록 화면을 여는 추가 버튼을 그린다.
 @OptIn(ExperimentalFoundationApi::class)
@@ -254,14 +278,19 @@ internal fun AddMedicationButton(
     // 버튼 외부 레이아웃을 지정하는 Modifier
     modifier: Modifier = Modifier,
 ) {
+    val isDark = LocalAppDarkTheme.current
+    val buttonBg = if (isDark) Color(0xFF1A1F29) else Color.White
+    val borderColor = if (isDark) Color(0xFF343C4C) else Color(0xFFDDE3EB)
+    val iconCircleBg = if (isDark) Color(0xFF252B37) else Color(0xFFF3F5F8)
+    val textColor = if (isDark) Color(0xFFD1D5DB) else Color(0xFF455164)
     Column(
         modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-            .background(Color.White)
+            .background(buttonBg)
             .drawBehind {
                 // 선 너비
                 val strokeWidth = 1.5.dp.toPx()
                 drawRoundRect(
-                    color = Color(0xFFDDE3EB), topLeft = Offset(strokeWidth / 2, strokeWidth / 2),
+                    color = borderColor, topLeft = Offset(strokeWidth / 2, strokeWidth / 2),
                     size = Size(size.width - strokeWidth, size.height - strokeWidth),
                     cornerRadius = CornerRadius(24.dp.toPx()),
                     style = Stroke(strokeWidth, pathEffect = PathEffect.dashPathEffect(floatArrayOf(9.dp.toPx(), 5.dp.toPx()))),
@@ -272,7 +301,7 @@ internal fun AddMedicationButton(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
     ) {
-        Box(Modifier.size(44.dp).background(Color(0xFFF3F5F8), CircleShape), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(44.dp).background(iconCircleBg, CircleShape), contentAlignment = Alignment.Center) {
             Canvas(Modifier.size(22.dp)) {
                 // 홈 약 카드 아이콘을 그릴 때 쓰는 상태별 강조색.
                 val color = Color(0xFF8C98A8)
@@ -280,6 +309,6 @@ internal fun AddMedicationButton(
                 drawLine(color, Offset(0f, center.y), Offset(size.width, center.y), 2.5.dp.toPx(), StrokeCap.Round)
             }
         }
-        Text(stringResource(R.string.add_medication_action), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF455164))
+        Text(stringResource(R.string.add_medication_action), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = textColor)
     }
 }

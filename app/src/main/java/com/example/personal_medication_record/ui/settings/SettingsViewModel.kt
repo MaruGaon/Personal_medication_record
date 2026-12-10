@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import com.example.personal_medication_record.data.reminder.MedicationReminderScheduler
 import com.example.personal_medication_record.data.settings.AppSettings
 import com.example.personal_medication_record.data.settings.AppSettingsRepository
+import com.example.personal_medication_record.data.settings.AppThemeMode
 import com.example.personal_medication_record.data.settings.HomeMedicationSortOrder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -49,5 +50,12 @@ class SettingsViewModel @Inject constructor(
         order: HomeMedicationSortOrder,
     ) {
         settingsRepository.setHomeMedicationSortOrder(order)
+    }
+
+    fun setThemeMode(
+        // 앱 전체에 적용할 화면 테마 모드(시스템 설정 / 라이트 / 다크)
+        mode: AppThemeMode,
+    ) {
+        settingsRepository.setThemeMode(mode)
     }
 }
