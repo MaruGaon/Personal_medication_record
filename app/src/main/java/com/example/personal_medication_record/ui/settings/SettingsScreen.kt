@@ -1,5 +1,6 @@
 package com.example.personal_medication_record.ui.settings
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -25,6 +26,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -65,7 +68,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.personal_medication_record.BuildConfig
 import com.example.personal_medication_record.R
+import com.example.personal_medication_record.data.reminder.MedicationReminderScheduler
 import com.example.personal_medication_record.data.settings.AppSettings
+import com.example.personal_medication_record.data.settings.HomeMedicationSortOrder
 import com.example.personal_medication_record.ui.localizedContentDescription
 
 // 삼성 One UI 라이트 설정 화면 배경색
@@ -100,7 +105,13 @@ internal fun SettingsScreen(
         appVersion = BuildConfig.VERSION_NAME,
         onBack = onBack,
         onRepeatIntervalSelected = viewModel::setRepeatIntervalMinutes,
-        onLowSupplyAlertChanged = viewModel::setLowSupplyAlertEnabled,
+        onLowSupplyAlertDaysSelected = viewModel::setLowSupplyAlertDays,
+        onHideMedicationNameChanged = viewModel::setHideMedicationNameInNotification,
+        onHomeSortOrderSelected = viewModel::setHomeMedicationSortOrder,
+        onOpenLockScreenNotifications = {
+            viewModel.prepareNotificationChannel()
+            context.openLockScreenNotificationSettings()
+        },
         onOpenSystemNotifications = { context.openNotificationSettings() },
         onOpenAppPermissions = { context.openAppDetailsSettings() },
         modifier = modifier,
@@ -110,7 +121,7 @@ internal fun SettingsScreen(
 /** 삼성 One UI 스타일(확장형 헤더 + 26dp 둥근 그룹 카드)의 순수 UI 옵션 화면. */
 @Composable
 internal fun SettingsContent(
-    // 화면에 표시할 현재 앱 설정 값(재알림 간격, 남은 기간 알림 사용 여부)
+    // 화면에 표시할 현재 앱 설정 값(재알림 간격, 남은 기간 알림 기준일, 프라이버시 모드, 홈 정렬 방식)
     settings: AppSettings,
     // '앱 정보' 카드에 표시할 앱 버전 문자열(BuildConfig.VERSION_NAME)
     appVersion: String,
@@ -118,8 +129,14 @@ internal fun SettingsContent(
     onBack: () -> Unit,
     // 재알림 간격 선택 다이얼로그에서 고른 분 단위 값(0이면 사용 안 함)을 저장하는 콜백
     onRepeatIntervalSelected: (Int) -> Unit,
-    // '남은 기간 알림(7·3·1일)' 스위치 토글 시 새 상태를 저장하는 콜백
-    onLowSupplyAlertChanged: (Boolean) -> Unit,
+    // 남은 기간 알림 기준일 다중 선택 다이얼로그에서 확정한 일수 집합을 저장하는 콜백
+    onLowSupplyAlertDaysSelected: (Set<Int>) -> Unit,
+    // '알림 약 이름 숨기기(프라이버시 모드)' 스위치 토글 시 새 상태를 저장하는 콜백
+    onHideMedicationNameChanged: (Boolean) -> Unit,
+    // 홈 화면 약 목록 정렬 방식 선택 다이얼로그에서 고른 정렬 기준을 저장하는 콜백
+    onHomeSortOrderSelected: (HomeMedicationSortOrder) -> Unit,
+    // '잠금화면 알림 내용 설정' 행 클릭 시 Android 알림 채널 설정(잠금화면 표시) 화면을 여는 콜백
+    onOpenLockScreenNotifications: () -> Unit,
     // '시스템 알림 설정' 행 클릭 시 Android 앱 알림 설정 화면을 여는 콜백
     onOpenSystemNotifications: () -> Unit,
     // '앱 권한 설정' 행 클릭 시 Android 앱 상세 설정 화면을 여는 콜백
@@ -139,6 +156,8 @@ internal fun SettingsContent(
         }
     }
     var pickingRepeatInterval by rememberSaveable { mutableStateOf(false) }
+    var pickingLowSupplyDays by rememberSaveable { mutableStateOf(false) }
+    var pickingHomeSortOrder by rememberSaveable { mutableStateOf(false) }
 
     Column(
         modifier = modifier.fillMaxSize().background(OneUiBackground).testTag("settings_screen"),
@@ -198,12 +217,28 @@ internal fun SettingsContent(
                         modifier = Modifier.testTag("settings_repeat_interval"),
                     )
                     OneUiItemDivider()
-                    OneUiSwitchRow(
+                    OneUiActionRow(
                         title = stringResource(R.string.settings_low_supply_alert),
-                        subtitle = stringResource(R.string.settings_low_supply_alert_desc),
-                        checked = settings.lowSupplyAlertEnabled,
-                        onCheckedChange = onLowSupplyAlertChanged,
+                        subtitle = lowSupplyAlertDaysLabel(settings.lowSupplyAlertDays),
+                        subtitleColor = OneUiBlue,
+                        onClick = { pickingLowSupplyDays = true },
                         modifier = Modifier.testTag("settings_low_supply_alert"),
+                    )
+                    OneUiItemDivider()
+                    OneUiSwitchRow(
+                        title = stringResource(R.string.settings_hide_medication_name),
+                        subtitle = stringResource(R.string.settings_hide_medication_name_desc),
+                        checked = settings.hideMedicationNameInNotification,
+                        onCheckedChange = onHideMedicationNameChanged,
+                        modifier = Modifier.testTag("settings_hide_medication_name"),
+                    )
+                    OneUiItemDivider()
+                    OneUiActionRow(
+                        title = stringResource(R.string.settings_lockscreen_notification),
+                        subtitle = stringResource(R.string.settings_lockscreen_notification_desc),
+                        onClick = onOpenLockScreenNotifications,
+                        showChevron = true,
+                        modifier = Modifier.testTag("settings_lockscreen_notification"),
                     )
                     OneUiItemDivider()
                     OneUiActionRow(
@@ -215,7 +250,22 @@ internal fun SettingsContent(
                 }
             }
 
-            // 2. 앱 정보 그룹
+            // 2. 홈 화면 그룹
+            item(key = "section_home") {
+                Spacer(Modifier.height(20.dp))
+                OneUiSectionHeader(stringResource(R.string.settings_section_home))
+                OneUiSettingsCard {
+                    OneUiActionRow(
+                        title = stringResource(R.string.settings_home_sort_order),
+                        subtitle = homeSortOrderLabel(settings.homeMedicationSortOrder),
+                        subtitleColor = OneUiBlue,
+                        onClick = { pickingHomeSortOrder = true },
+                        modifier = Modifier.testTag("settings_home_sort_order"),
+                    )
+                }
+            }
+
+            // 3. 앱 정보 그룹
             item(key = "section_info") {
                 Spacer(Modifier.height(20.dp))
                 OneUiSectionHeader(stringResource(R.string.settings_section_info))
@@ -244,6 +294,28 @@ internal fun SettingsContent(
                 onRepeatIntervalSelected(minutes)
             },
             onDismiss = { pickingRepeatInterval = false },
+        )
+    }
+
+    if (pickingLowSupplyDays) {
+        OneUiLowSupplyDaysDialog(
+            initialSelectedDays = settings.lowSupplyAlertDays,
+            onConfirm = { days ->
+                pickingLowSupplyDays = false
+                onLowSupplyAlertDaysSelected(days)
+            },
+            onDismiss = { pickingLowSupplyDays = false },
+        )
+    }
+
+    if (pickingHomeSortOrder) {
+        OneUiHomeSortOrderDialog(
+            selectedOrder = settings.homeMedicationSortOrder,
+            onSelect = { order ->
+                pickingHomeSortOrder = false
+                onHomeSortOrderSelected(order)
+            },
+            onDismiss = { pickingHomeSortOrder = false },
         )
     }
 }
@@ -478,13 +550,250 @@ private fun repeatIntervalLabel(
     stringResource(R.string.settings_repeat_interval_off)
 }
 
+@Composable
+private fun OneUiHomeSortOrderDialog(
+    // 현재 선택되어 있는 홈 화면 약 목록 정렬 방식
+    selectedOrder: HomeMedicationSortOrder,
+    // 정렬 방식을 골랐을 때 선택된 값을 전달하는 콜백
+    onSelect: (HomeMedicationSortOrder) -> Unit,
+    // 다이얼로그를 닫을 때 호출하는 콜백
+    onDismiss: () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(Modifier.padding(horizontal = 20.dp, vertical = 24.dp)) {
+            Surface(
+                modifier = Modifier.widthIn(max = 380.dp).fillMaxWidth(),
+                shape = RoundedCornerShape(28.dp),
+                color = Color(0xFFFCFCFE),
+                shadowElevation = 8.dp,
+            ) {
+                Column(Modifier.padding(top = 24.dp, bottom = 12.dp)) {
+                    Text(
+                        text = stringResource(R.string.settings_home_sort_order_dialog_title),
+                        color = OneUiInk,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    HomeMedicationSortOrder.entries.forEach { order ->
+                        val selected = order == selectedOrder
+                        Row(
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp)
+                                .clickable(role = Role.RadioButton) { onSelect(order) }
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            RadioButton(
+                                selected = selected,
+                                onClick = { onSelect(order) },
+                                colors = RadioButtonDefaults.colors(
+                                    selectedColor = OneUiBlue,
+                                    unselectedColor = OneUiSecondaryInk,
+                                ),
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = homeSortOrderLabel(order),
+                                    color = if (selected) OneUiBlue else OneUiInk,
+                                    fontSize = 16.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                )
+                                Text(
+                                    text = homeSortOrderDescription(order),
+                                    color = OneUiSecondaryInk,
+                                    fontSize = 12.sp,
+                                )
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        TextButton(onClick = onDismiss) {
+                            Text(
+                                text = stringResource(R.string.cancel),
+                                color = OneUiBlue,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OneUiLowSupplyDaysDialog(
+    // 다이얼로그를 열 때 미리 체크되어 있을 남은 기간 알림 기준일 집합
+    initialSelectedDays: Set<Int>,
+    // '확인' 버튼 클릭 시 최종 선택한 기준일 집합을 전달하는 콜백
+    onConfirm: (Set<Int>) -> Unit,
+    // 다이얼로그를 취소하고 닫을 때 호출하는 콜백
+    onDismiss: () -> Unit,
+) {
+    var selectedDays by rememberSaveable { mutableStateOf(initialSelectedDays.toIntArray()) }
+    val selectedSet = selectedDays.toSet()
+    val allSelected = AppSettings.SUPPORTED_LOW_SUPPLY_ALERT_DAYS.all { it in selectedSet }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(Modifier.padding(horizontal = 20.dp, vertical = 24.dp)) {
+            Surface(
+                modifier = Modifier.widthIn(max = 380.dp).fillMaxWidth(),
+                shape = RoundedCornerShape(28.dp),
+                color = Color(0xFFFCFCFE),
+                shadowElevation = 8.dp,
+            ) {
+                Column(Modifier.padding(top = 24.dp, bottom = 12.dp)) {
+                    Text(
+                        text = stringResource(R.string.settings_low_supply_alert_dialog_title),
+                        color = OneUiInk,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    AppSettings.SUPPORTED_LOW_SUPPLY_ALERT_DAYS.forEach { day ->
+                        val checked = day in selectedSet
+                        val toggle = {
+                            selectedDays = (if (checked) selectedSet - day else selectedSet + day).toIntArray()
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                                .clickable(role = Role.Checkbox, onClick = toggle)
+                                .padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = { toggle() },
+                                colors = CheckboxDefaults.colors(
+                                    checkedColor = OneUiBlue,
+                                    uncheckedColor = OneUiSecondaryInk,
+                                    checkmarkColor = Color.White,
+                                ),
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_low_supply_alert_day_option, day),
+                                color = if (checked) OneUiBlue else OneUiInk,
+                                fontSize = 16.sp,
+                                fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TextButton(
+                            onClick = {
+                                selectedDays = if (allSelected) {
+                                    intArrayOf()
+                                } else {
+                                    AppSettings.SUPPORTED_LOW_SUPPLY_ALERT_DAYS.toIntArray()
+                                }
+                            },
+                        ) {
+                            Text(
+                                text = stringResource(if (allSelected) R.string.settings_clear_all else R.string.settings_select_all),
+                                color = OneUiSecondaryInk,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(onClick = onDismiss) {
+                                Text(
+                                    text = stringResource(R.string.cancel),
+                                    color = OneUiSecondaryInk,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                            TextButton(onClick = { onConfirm(selectedSet) }) {
+                                Text(
+                                    text = stringResource(R.string.confirm),
+                                    color = OneUiBlue,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun lowSupplyAlertDaysLabel(
+    // 화면 요약 문구로 변환할 남은 기간 알림 기준일 집합
+    days: Set<Int>,
+): String {
+    val ordered = AppSettings.SUPPORTED_LOW_SUPPLY_ALERT_DAYS.filter { it in days }
+    if (ordered.isEmpty()) return stringResource(R.string.settings_repeat_interval_off)
+    val joined = ordered.joinToString(" · ") { "${it}일" }
+    return stringResource(R.string.settings_low_supply_alert_summary, joined)
+}
+
+@Composable
+private fun homeSortOrderLabel(
+    // 화면 문구로 변환할 홈 약 목록 정렬 방식
+    order: HomeMedicationSortOrder,
+): String = when (order) {
+    HomeMedicationSortOrder.UNTAKEN_FIRST -> stringResource(R.string.settings_home_sort_untaken_first)
+    HomeMedicationSortOrder.SCHEDULED_TIME -> stringResource(R.string.settings_home_sort_scheduled_time)
+}
+
+@Composable
+private fun homeSortOrderDescription(
+    // 선택 다이얼로그에 표시할 보조 설명 대상 정렬 방식
+    order: HomeMedicationSortOrder,
+): String = when (order) {
+    HomeMedicationSortOrder.UNTAKEN_FIRST -> stringResource(R.string.settings_home_sort_untaken_first_desc)
+    HomeMedicationSortOrder.SCHEDULED_TIME -> stringResource(R.string.settings_home_sort_scheduled_time_desc)
+}
+
+private fun Context.openLockScreenNotificationSettings() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val channelIntent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            .putExtra(Settings.EXTRA_CHANNEL_ID, MedicationReminderScheduler.ChannelId)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            startActivity(channelIntent)
+            return
+        } catch (_: ActivityNotFoundException) {
+            // 기기에서 채널 설정 화면을 지원하지 않으면 앱 알림 설정으로 폴백한다.
+        }
+    }
+    openNotificationSettings()
+}
+
 private fun Context.openNotificationSettings() {
     val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
     } else {
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
     }
-    startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    try {
+        startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (_: ActivityNotFoundException) {
+        openAppDetailsSettings()
+    }
 }
 
 private fun Context.openAppDetailsSettings() {
@@ -501,7 +810,10 @@ private fun SettingsScreenPreview() {
             appVersion = "1.0",
             onBack = {},
             onRepeatIntervalSelected = {},
-            onLowSupplyAlertChanged = {},
+            onLowSupplyAlertDaysSelected = {},
+            onHideMedicationNameChanged = {},
+            onHomeSortOrderSelected = {},
+            onOpenLockScreenNotifications = {},
             onOpenSystemNotifications = {},
             onOpenAppPermissions = {},
         )

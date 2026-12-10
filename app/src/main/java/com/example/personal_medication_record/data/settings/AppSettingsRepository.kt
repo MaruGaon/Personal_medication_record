@@ -9,16 +9,30 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+/** 홈 화면 약 목록의 정렬 기준. */
+enum class HomeMedicationSortOrder {
+    // 아직 복용하지 않은 약을 위에, 복용 완료한 약을 아래에 배치한다(같은 상태끼리는 예정 시각순).
+    UNTAKEN_FIRST,
+    // 복용 여부와 관계없이 예정 시각순으로 배치한다.
+    SCHEDULED_TIME,
+}
+
 /** 사용자가 옵션 화면에서 변경할 수 있는 앱 설정 값. */
 data class AppSettings(
     // 미복용 재알림 간격(분). 0이면 재알림을 사용하지 않는다.
     val repeatIntervalMinutes: Int = DEFAULT_REPEAT_INTERVAL_MINUTES,
-    // 복용 완료 시 남은 기간(7·3·1일) 안내 알림 사용 여부
-    val lowSupplyAlertEnabled: Boolean = true,
+    // 복용 완료 시 안내 알림을 띄울 남은 기간 기준일 집합(비어 있으면 알림 사용 안 함)
+    val lowSupplyAlertDays: Set<Int> = DEFAULT_LOW_SUPPLY_ALERT_DAYS,
+    // 알림에 약 이름을 숨기고 일반 문구로 표시할지 여부(프라이버시 모드)
+    val hideMedicationNameInNotification: Boolean = false,
+    // 홈 화면 약 목록 정렬 방식(미복용순 / 시간순)
+    val homeMedicationSortOrder: HomeMedicationSortOrder = HomeMedicationSortOrder.UNTAKEN_FIRST,
 ) {
     companion object {
         const val DEFAULT_REPEAT_INTERVAL_MINUTES = 5
         val SUPPORTED_REPEAT_MINUTES = listOf(5, 10, 15, 30, 0)
+        val SUPPORTED_LOW_SUPPLY_ALERT_DAYS = listOf(14, 7, 5, 3, 1)
+        val DEFAULT_LOW_SUPPLY_ALERT_DAYS = setOf(7, 3, 1)
     }
 }
 
@@ -46,12 +60,32 @@ class AppSettingsRepository @Inject constructor(
         mutableSettings.value = mutableSettings.value.copy(repeatIntervalMinutes = sanitized)
     }
 
-    fun setLowSupplyAlertEnabled(
-        // 남은 복용 일수(7·3·1일) 안내 알림 사용 여부
+    fun setLowSupplyAlertDays(
+        // 남은 기간 안내 알림을 보낼 기준일 집합(14·7·5·3·1 중 선택, 비어 있으면 끄기)
+        days: Set<Int>,
+    ) {
+        val sanitized = AppSettings.SUPPORTED_LOW_SUPPLY_ALERT_DAYS.filter { it in days }.toSet()
+        preferences.edit {
+            putString(KEY_LOW_SUPPLY_ALERT_DAYS, sanitized.sortedDescending().joinToString(","))
+            putBoolean(KEY_LOW_SUPPLY_ALERT_ENABLED, sanitized.isNotEmpty())
+        }
+        mutableSettings.value = mutableSettings.value.copy(lowSupplyAlertDays = sanitized)
+    }
+
+    fun setHideMedicationNameInNotification(
+        // 알림에서 약 이름을 숨길지 여부(프라이버시 모드)
         enabled: Boolean,
     ) {
-        preferences.edit { putBoolean(KEY_LOW_SUPPLY_ALERT_ENABLED, enabled) }
-        mutableSettings.value = mutableSettings.value.copy(lowSupplyAlertEnabled = enabled)
+        preferences.edit { putBoolean(KEY_HIDE_MEDICATION_NAME_IN_NOTIFICATION, enabled) }
+        mutableSettings.value = mutableSettings.value.copy(hideMedicationNameInNotification = enabled)
+    }
+
+    fun setHomeMedicationSortOrder(
+        // 홈 화면 약 목록에 적용할 정렬 방식(미복용순 / 시간순)
+        order: HomeMedicationSortOrder,
+    ) {
+        preferences.edit { putString(KEY_HOME_SORT_ORDER, order.name) }
+        mutableSettings.value = mutableSettings.value.copy(homeMedicationSortOrder = order)
     }
 
     private fun readSettings(): AppSettings {
@@ -61,9 +95,25 @@ class AppSettingsRepository @Inject constructor(
         } else {
             AppSettings.DEFAULT_REPEAT_INTERVAL_MINUTES
         }
+        val lowSupplyDays = if (preferences.contains(KEY_LOW_SUPPLY_ALERT_DAYS)) {
+            preferences.getString(KEY_LOW_SUPPLY_ALERT_DAYS, "").orEmpty()
+                .split(',')
+                .mapNotNull { it.trim().toIntOrNull() }
+                .filter { it in AppSettings.SUPPORTED_LOW_SUPPLY_ALERT_DAYS }
+                .toSet()
+        } else if (preferences.getBoolean(KEY_LOW_SUPPLY_ALERT_ENABLED, true)) {
+            AppSettings.DEFAULT_LOW_SUPPLY_ALERT_DAYS
+        } else {
+            emptySet()
+        }
+        val rawOrder = preferences.getString(KEY_HOME_SORT_ORDER, null)
+        val sortOrder = HomeMedicationSortOrder.entries.firstOrNull { it.name == rawOrder }
+            ?: HomeMedicationSortOrder.UNTAKEN_FIRST
         return AppSettings(
             repeatIntervalMinutes = minutes,
-            lowSupplyAlertEnabled = preferences.getBoolean(KEY_LOW_SUPPLY_ALERT_ENABLED, true),
+            lowSupplyAlertDays = lowSupplyDays,
+            hideMedicationNameInNotification = preferences.getBoolean(KEY_HIDE_MEDICATION_NAME_IN_NOTIFICATION, false),
+            homeMedicationSortOrder = sortOrder,
         )
     }
 
@@ -71,5 +121,8 @@ class AppSettingsRepository @Inject constructor(
         const val PREFS_NAME = "app_settings"
         const val KEY_REPEAT_INTERVAL_MINUTES = "repeat_interval_minutes"
         const val KEY_LOW_SUPPLY_ALERT_ENABLED = "low_supply_alert_enabled"
+        const val KEY_LOW_SUPPLY_ALERT_DAYS = "low_supply_alert_days"
+        const val KEY_HIDE_MEDICATION_NAME_IN_NOTIFICATION = "hide_medication_name_in_notification"
+        const val KEY_HOME_SORT_ORDER = "home_sort_order"
     }
 }

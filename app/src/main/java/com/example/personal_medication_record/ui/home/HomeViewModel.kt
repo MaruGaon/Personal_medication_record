@@ -7,6 +7,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.personal_medication_record.R
 import com.example.personal_medication_record.data.local.MedicationRepository
+import com.example.personal_medication_record.data.settings.AppSettingsRepository
+import com.example.personal_medication_record.data.settings.HomeMedicationSortOrder
 import com.example.personal_medication_record.domain.catalog.MedicationNameSearch
 import com.example.personal_medication_record.domain.medication.GroupRemainingPeriod
 import com.example.personal_medication_record.domain.medication.MedicationDateBounds
@@ -58,6 +60,8 @@ class HomeViewModel @Inject constructor(
     private val repository: MedicationRepository,
     // 복약 상세 팝업의 구성 약이 약품 사전에 있는지 확인하는 검색 계약.
     private val medicationNameSearch: MedicationNameSearch,
+    // 옵션 화면에서 선택한 홈 약 목록 정렬 방식을 관찰하는 설정 저장소.
+    private val settingsRepository: AppSettingsRepository,
     // 저장된 상태
     private val savedState: SavedStateHandle,
     // 안드로이드 리소스와 시스템 서비스에 접근하는 컨텍스트
@@ -112,10 +116,8 @@ class HomeViewModel @Inject constructor(
                 .map { occurrences ->
                     // OCR 후보나 일정 항목을 기준별로 묶은 결과
                     val grouped = withContext(Dispatchers.Default) {
-                        occurrences.groupBy { it.date }.mapValues { (_, rows) ->
-                            // 아직 복용하지 않은 약을 위에, 복용 완료한 약을 아래에 배치한다(같은 상태끼리는 예정 시각 순 유지).
-                            rows.sortedBy { it.isTaken }.map { it.toHomeItem(context) }
-                        }
+                        // 캐시에는 DB에서 조회한 예정 시각순 원본을 보관하고, 최종 정렬은 설정에 따라 적용한다.
+                        occurrences.groupBy { it.date }.mapValues { (_, rows) -> rows.map { it.toHomeItem(context) } }
                     }
                     HomeRangeCache(days, grouped, loaded = true).also { lastLoadedRange = it }
                 }.onStart {
@@ -155,6 +157,11 @@ class HomeViewModel @Inject constructor(
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), selectedDate.value to emptyMap())
 
+    // 옵션에서 선택한 홈 약 목록 정렬 방식
+    private val homeSortOrder = settingsRepository.settings
+        .map { it.homeMedicationSortOrder }
+        .distinctUntilChanged()
+
     // 홈 복약 목록에 사용하는 상태
     val state = combine(selectedAndToday, dates, cachedRange, visibleDates, dateSelection) { selectionDates, days, cache, displayed, selection ->
         // date는 홈에서 선택한 날짜이고 today는 복용 전환을 허용할 기기 기준 오늘이다.
@@ -193,6 +200,9 @@ class HomeViewModel @Inject constructor(
                 if (label == item.remainingPeriodLabel) item else item.copy(remainingPeriodLabel = label)
             },
         )
+    }.combine(homeSortOrder) { ui, sortOrder ->
+        if (sortOrder == HomeMedicationSortOrder.SCHEDULED_TIME || ui.medications.size <= 1) ui
+        else ui.copy(medications = ui.medications.sortedBy { it.isTaken })
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000),
         HomeUiState(dates.value.map { it.item }, selectedDate.value,
             dates.value.first { it.item.dateKey == selectedDate.value }.label,

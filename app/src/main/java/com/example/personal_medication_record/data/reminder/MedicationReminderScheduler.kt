@@ -33,6 +33,7 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -57,8 +58,6 @@ private const val RepeatCountPrefix = "repeat_count:"
 private const val NotificationId = 1
 // 남은 복용 일수 안내 알림에 사용하는 별도 알림 번호
 private const val LowSupplyNotificationId = 2
-// 남은 복용 일수 안내를 보낼 기준 일수
-private val LowSupplyAlertDays = setOf(7L, 3L, 1L)
 // 남은 복용 일수 중복 알림 방지를 위한 설정 키 접두부
 private const val LowSupplyNotifiedPrefix = "low_supply:"
 // 마지막으로 일정을 보충한 날짜를 저장하는 설정 키
@@ -85,12 +84,14 @@ class MedicationReminderScheduler @Inject constructor(
     private val refreshLock = Mutex()
     // 갱신 중에 들어온 일반 요청은 하나로 합쳐 최신 DB를 다시 읽는다.
     private val refreshRequests = Channel<Unit>(Channel.CONFLATED)
+    // 프라이버시 모드 전환 등 알림 문구 즉시 교체가 필요한 경우 표시 중인 알림을 다시 그리도록 표시한다.
+    private val pendingRestore = AtomicBoolean(false)
 
     init {
         scope.launch {
             refreshRequests.consumeEach {
                 try {
-                    refresh()
+                    refresh(restoreNotifications = pendingRestore.getAndSet(false))
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
@@ -114,7 +115,11 @@ class MedicationReminderScheduler @Inject constructor(
         Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarms.canScheduleExactAlarms()
 
     // 복약 등록·수정·삭제·상태 전환 또는 화면 복귀에서 갱신 작업을 요청한다.
-    fun requestRefresh() {
+    fun requestRefresh(
+        // 현재 표시 중인 미복용 알림의 내용도 즉시 다시 그릴지 여부
+        restoreNotifications: Boolean = false,
+    ) {
+        if (restoreNotifications) pendingRestore.set(true)
         refreshRequests.trySend(Unit)
     }
 
@@ -125,7 +130,7 @@ class MedicationReminderScheduler @Inject constructor(
     ): T =
         refreshLock.withLock { change() }
 
-    // 복용 완료 직후 남은 복용 기간이 7·3·1일이면 해당 약의 남은 일수 안내 알림을 추가로 표시한다.
+    // 복용 완료 직후 남은 복용 기간이 사용자가 선택한 기준일(14·7·5·3·1일 중)에 해당하면 안내 알림을 표시한다.
     internal suspend fun notifyLowSupplyIfNeeded(
         // 방금 복용 완료된 회차 ID
         recordId: Long,
@@ -133,7 +138,8 @@ class MedicationReminderScheduler @Inject constructor(
         today: String,
     ) = withContext(Dispatchers.IO) {
         try {
-            if (!settingsRepository.current().lowSupplyAlertEnabled) return@withContext
+            val alertDays = settingsRepository.current().lowSupplyAlertDays
+            if (alertDays.isEmpty()) return@withContext
             if (!canPostNotifications()) return@withContext
             val record = dao.getIntake(recordId)?.record ?: return@withContext
             if (record.takenAt == null || record.cancelledAt != null) return@withContext
@@ -147,7 +153,7 @@ class MedicationReminderScheduler @Inject constructor(
             }
             val lastPendingDate = overview.lastPendingDate ?: return@withContext
             val remainingDays = remainingCalendarDays(today, lastPendingDate) ?: return@withContext
-            if (remainingDays !in LowSupplyAlertDays) return@withContext
+            if (remainingDays.toInt() !in alertDays) return@withContext
 
             val notifiedKey = "$LowSupplyNotifiedPrefix${record.groupId}:$remainingDays"
             if (preferences.getString(notifiedKey, null) == lastPendingDate) return@withContext
@@ -352,8 +358,8 @@ class MedicationReminderScheduler @Inject constructor(
         alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
     }
 
-    // 첫 복약 알림을 표시하기 전에 시스템 알림 채널을 준비한다.
-    private fun ensureChannel() {
+    // 첫 복약 알림을 표시하거나 채널 설정 화면을 열기 전에 시스템 알림 채널을 준비한다.
+    internal fun ensureChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             notifications.createNotificationChannel(NotificationChannel(
                 ChannelId, context.getString(R.string.reminder_channel_name), NotificationManager.IMPORTANCE_HIGH,
@@ -384,14 +390,23 @@ class MedicationReminderScheduler @Inject constructor(
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE,
         )
-        // 알림의 첫 줄에는 표시 횟수를, 다음 줄에는 약 이름을 넣는다.
+        val hideName = settingsRepository.current().hideMedicationNameInNotification
+        // 알림의 첫 줄에는 표시 횟수를, 다음 줄에는 약 이름(또는 프라이버시 문구)을 넣는다.
         val countText = context.getString(R.string.reminder_count, count)
-        // 펼친 알림에 표시할 약 묶음 제목 문구
-        val title = context.getString(R.string.reminder_title, record.groupNameSnapshot)
+        // 펼친 알림에 표시할 제목 문구
+        val title = if (hideName) {
+            context.getString(R.string.reminder_title_private)
+        } else {
+            context.getString(R.string.reminder_title, record.groupNameSnapshot)
+        }
         // 펼친 알림에 표시할 예정 복용 시각 안내 문구
         val body = context.getString(R.string.reminder_body, record.scheduledTime)
-        // 접힌 알림의 한 줄에도 약 이름과 예정 시각을 함께 표시한다.
-        val compactTitle = context.getString(R.string.reminder_compact_title, record.groupNameSnapshot, record.scheduledTime)
+        // 접힌 알림의 한 줄에도 약 이름(또는 프라이버시 문구)과 예정 시각을 함께 표시한다.
+        val compactTitle = if (hideName) {
+            context.getString(R.string.reminder_compact_title_private, record.scheduledTime)
+        } else {
+            context.getString(R.string.reminder_compact_title, record.groupNameSnapshot, record.scheduledTime)
+        }
         // 기본 알림의 제목 크기는 시스템이 관리하므로 회차 문구는 커스텀 본문에서 표시한다.
         val compact = reminderContent(countText, compactTitle, count)
         // 확장 알림 상태에서 제목과 예정 시각 본문을 함께 보여 줄 커스텀 뷰
@@ -459,8 +474,17 @@ class MedicationReminderScheduler @Inject constructor(
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE,
         )
-        val title = context.getString(R.string.reminder_low_supply_title, medicationName)
-        val body = context.getString(R.string.reminder_low_supply_body, medicationName, remainingDays)
+        val hideName = settingsRepository.current().hideMedicationNameInNotification
+        val title = if (hideName) {
+            context.getString(R.string.reminder_low_supply_title_private)
+        } else {
+            context.getString(R.string.reminder_low_supply_title, medicationName)
+        }
+        val body = if (hideName) {
+            context.getString(R.string.reminder_low_supply_body_private, remainingDays)
+        } else {
+            context.getString(R.string.reminder_low_supply_body, medicationName, remainingDays)
+        }
         val notification = NotificationCompat.Builder(context, ChannelId)
             .setSmallIcon(R.drawable.ic_medication_reminder)
             .setContentTitle(title)

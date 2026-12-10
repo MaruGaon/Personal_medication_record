@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import com.example.personal_medication_record.data.reminder.MedicationReminderScheduler
 import com.example.personal_medication_record.data.settings.AppSettings
 import com.example.personal_medication_record.data.settings.AppSettingsRepository
+import com.example.personal_medication_record.data.settings.HomeMedicationSortOrder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.StateFlow
@@ -24,10 +25,29 @@ class SettingsViewModel @Inject constructor(
         reminderScheduler.requestRefresh()
     }
 
-    fun setLowSupplyAlertEnabled(
-        // 남은 기간 알림(7·3·1일) 기능을 활성화할지 여부
+    fun setLowSupplyAlertDays(
+        // 남은 기간 안내 알림을 보낼 기준일 집합(14·7·5·3·1 중 선택, 비어 있으면 끄기)
+        days: Set<Int>,
+    ) {
+        settingsRepository.setLowSupplyAlertDays(days)
+    }
+
+    fun setHideMedicationNameInNotification(
+        // 알림에서 약 이름을 숨길지 여부(프라이버시 모드)
         enabled: Boolean,
     ) {
-        settingsRepository.setLowSupplyAlertEnabled(enabled)
+        settingsRepository.setHideMedicationNameInNotification(enabled)
+        reminderScheduler.requestRefresh(restoreNotifications = true)
+    }
+
+    fun prepareNotificationChannel() {
+        reminderScheduler.ensureChannel()
+    }
+
+    fun setHomeMedicationSortOrder(
+        // 홈 화면 약 목록에 적용할 정렬 방식(미복용순 / 시간순)
+        order: HomeMedicationSortOrder,
+    ) {
+        settingsRepository.setHomeMedicationSortOrder(order)
     }
 }
