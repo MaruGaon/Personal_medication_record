@@ -26,10 +26,16 @@ object OcrDrugNameFilter {
     private val singleCharForms = setOf("정", "산", "환", "액", "주")
 
     // OCR 줄에 제품명 뒤에 쓰이는 제형 표현이 있는지 판정한다.
-    fun hasDosageForm(line: String): Boolean = matchedFormEnd(line) != null
+    fun hasDosageForm(
+        // 제형 포함 여부를 검사할 OCR 원문 한 줄
+        line: String,
+    ): Boolean = matchedFormEnd(line) != null
 
     // 처방전 한 줄에서 제형까지만 남겨 뒤쪽 복용 안내가 유사 검색을 방해하지 않게 한다.
-    fun stripTrailingDosage(line: String): String {
+    fun stripTrailingDosage(
+        // 뒤쪽 복용량·안내 문구를 잘라낼 OCR 원문 한 줄
+        line: String,
+    ): String {
         // 괄호 설명 등을 정리한 표시용 약 이름 후보
         val label = DrugNameText.label(line)
         // 줄임표 이후 잘린 꼬리를 제거한 문자열
@@ -40,7 +46,10 @@ object OcrDrugNameFilter {
     }
 
     // 한 줄에서 유효한 제품명 제형이 끝나는 인덱스를 찾아 반환한다. 제형이 없으면 null이다.
-    private fun matchedFormEnd(line: String): Int? {
+    private fun matchedFormEnd(
+        // 제형 끝 위치를 탐색할 OCR 원문 한 줄
+        line: String,
+    ): Int? {
         // 제형 검사를 위해 줄에서 잘라 낸 제품명 부분.
         val label = DrugNameText.label(line)
         // 제형을 확인할 OCR 줄의 표시 문자열.
@@ -68,7 +77,10 @@ object OcrDrugNameFilter {
     }
 
     // 처방전 OCR에서 설명 줄을 걸러 약 이름 검색에 넘길 텍스트를 추린다.
-    fun eligibleLines(text: String): List<String> = text.lineSequence()
+    fun eligibleLines(
+        // 제형이 있는 약 이름 줄만 추려낼 OCR 전체 원문 문자열
+        text: String,
+    ): List<String> = text.lineSequence()
         .filter { it.isNotBlank() && hasDosageForm(it) }
         .toList()
 }

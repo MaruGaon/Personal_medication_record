@@ -21,7 +21,16 @@ object ScanGuide {
         val height get() = bottom - top
     }
     // 카메라 미리보기의 가이드 좌표를 실제 분석 프레임에서 사용할 크롭 좌표로 변환한다.
-    fun crop(imageWidth: Int, imageHeight: Int, viewWidth: Int, viewHeight: Int): Crop? {
+    fun crop(
+        // 분석할 카메라 프레임 이미지의 가로 크기(px)
+        imageWidth: Int,
+        // 분석할 카메라 프레임 이미지의 세로 크기(px)
+        imageHeight: Int,
+        // 화면에 표시되는 미리보기 뷰의 가로 크기(px)
+        viewWidth: Int,
+        // 화면에 표시되는 미리보기 뷰의 세로 크기(px)
+        viewHeight: Int,
+    ): Crop? {
         if (minOf(imageWidth, imageHeight, viewWidth, viewHeight) <= 0) return null
         // 실제 분석 이미지와 화면 미리보기 사이의 좌표 변환 배율.
         val scale = max(viewWidth.toFloat() / imageWidth, viewHeight.toFloat() / imageHeight)

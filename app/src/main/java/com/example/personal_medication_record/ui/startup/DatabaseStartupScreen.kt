@@ -18,7 +18,12 @@ import com.example.personal_medication_record.R
 
 // Room DB를 여는 동안 준비 화면을 표시하고 실패 시 재시도 이벤트를 전달한다.
 @Composable
-fun DatabaseStartupScreen(state: DatabaseStartupState, onRetry: () -> Unit) {
+fun DatabaseStartupScreen(
+    // Room DB 초기화·마이그레이션의 현재 진행 상태(로딩·준비 완료·실패)
+    state: DatabaseStartupState,
+    // DB 열기 실패 시 '다시 시도' 버튼을 눌렀을 때 초기화를 재시도하는 콜백
+    onRetry: () -> Unit,
+) {
     Surface(modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

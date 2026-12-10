@@ -119,11 +119,19 @@ class MedicationReminderScheduler @Inject constructor(
     }
 
     // 알림용 목록을 읽은 뒤 표시하기까지 다른 곳에서 해당 목록을 변경하지 않도록 한다.
-    internal suspend fun <T> withScheduleLock(change: suspend () -> T): T =
+    internal suspend fun <T> withScheduleLock(
+        // 알림 갱신 락 안에서 실행할 DB 변경 작업
+        change: suspend () -> T,
+    ): T =
         refreshLock.withLock { change() }
 
     // 복용 완료 직후 남은 복용 기간이 7·3·1일이면 해당 약의 남은 일수 안내 알림을 추가로 표시한다.
-    internal suspend fun notifyLowSupplyIfNeeded(recordId: Long, today: String) = withContext(Dispatchers.IO) {
+    internal suspend fun notifyLowSupplyIfNeeded(
+        // 방금 복용 완료된 회차 ID
+        recordId: Long,
+        // 남은 복용 일수 계산의 기준이 되는 오늘 날짜(yyyy-MM-dd)
+        today: String,
+    ) = withContext(Dispatchers.IO) {
         try {
             if (!settingsRepository.current().lowSupplyAlertEnabled) return@withContext
             if (!canPostNotifications()) return@withContext
@@ -155,7 +163,12 @@ class MedicationReminderScheduler @Inject constructor(
     }
 
     // Room에서 기준일의 미복용 회차를 읽어 알림을 표시하거나 취소한다. 자정 보충과 다음 알림 시각을 계산하며 동시에 한 갱신만 실행한다.
-    suspend fun refresh(restoreNotifications: Boolean = false, reconcile: Boolean = false) = withContext(Dispatchers.IO) {
+    suspend fun refresh(
+        // 재부팅 복구 등으로 기존 미복용 알림을 강제로 다시 표시할지 여부
+        restoreNotifications: Boolean = false,
+        // 날짜 변경 여부와 무관하게 일정 보충을 강제 실행할지 여부
+        reconcile: Boolean = false,
+    ) = withContext(Dispatchers.IO) {
         refreshLock.withLock {
             // 이번 갱신에서 도래 여부와 반복 예약을 판정하는 기준 시각(ms)
             val now = System.currentTimeMillis()
@@ -268,7 +281,10 @@ class MedicationReminderScheduler @Inject constructor(
     }
 
     // 실행 화면과 분리된 런처 별칭 중 오늘의 상태에 해당하는 하나만 활성화한다.
-    private fun updateLauncherIcon(hasPending: Boolean) {
+    private fun updateLauncherIcon(
+        // 오늘 도래한 미복용 회차가 남아 있는지 여부
+        hasPending: Boolean,
+    ) {
         // 런처 activity-alias의 활성 상태를 조회·변경할 패키지 매니저
         val manager = context.packageManager
         // 설치 후 저장된 활성 상태를 유지하기 위해 기존 별칭 이름을 사용한다.
@@ -282,7 +298,10 @@ class MedicationReminderScheduler @Inject constructor(
         val other = if (hasPending) regular else pending
 
         // 지정한 런처 별칭이 현재 활성화되어 있는지 확인한다.
-        fun isEnabled(component: ComponentName): Boolean = when (manager.getComponentEnabledSetting(component)) {
+        fun isEnabled(
+            // 활성 상태를 확인할 런처 별칭 컴포넌트
+            component: ComponentName,
+        ): Boolean = when (manager.getComponentEnabledSetting(component)) {
             PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> component == regular
             PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
             else -> false
@@ -308,7 +327,12 @@ class MedicationReminderScheduler @Inject constructor(
     }
 
     // 당일 알림·다음 날짜 알림·자정 갱신을 시스템에 등록한다. 시각이 없으면 해당 예약을 취소한다.
-    private fun scheduleWake(action: String, at: Long?) {
+    private fun scheduleWake(
+        // 알람 발화 시 수신기에 전달할 브로드캐스트 액션 이름
+        action: String,
+        // 예약할 알람 시각(ms, null이면 기존 예약을 취소)
+        at: Long?,
+    ) {
         // 알람이 발화할 때 복약 수신기로 전달할 예약 종류를 담는다.
         val intent = Intent(context, MedicationReminderReceiver::class.java).setAction(action)
         // 시스템이 예약 시각에 전달할 알람 PendingIntent
@@ -339,7 +363,14 @@ class MedicationReminderScheduler @Inject constructor(
 
     // 도래한 미복용 회차의 알림을 표시한다. 복용 완료 버튼의 인텐트에 회차 ID를 담는다.
     @SuppressLint("MissingPermission")
-    private fun showNotification(record: IntakeRecordEntity, expiresIn: Long, count: Int) {
+    private fun showNotification(
+        // 알림으로 표시할 미복용 회차 엔티티
+        record: IntakeRecordEntity,
+        // 알림이 자동 만료될 때까지 남은 시간(ms)
+        expiresIn: Long,
+        // 이 회차의 누적 알림 표시 횟수
+        count: Int,
+    ) {
         // 알림의 복용 완료 동작과 해당 회차 ID를 전달하는 인텐트
         val takenIntent = Intent(context, MedicationReminderReceiver::class.java)
             .setAction(ActionTaken)
@@ -387,9 +418,13 @@ class MedicationReminderScheduler @Inject constructor(
 
     // 회차와 복용 정보를 표시한다. 펼친 알림에서만 상세 안내를 별도 문단으로 넣는다.
     private fun reminderContent(
+        // 알림 상단에 표시할 반복 횟수 문구
         countText: String,
+        // 알림 제목(약 묶음 이름 또는 시간 포함 요약)
         title: String,
+        // 글자 크기 확대 계산에 사용할 누적 알림 횟수
         count: Int,
+        // 펼친 알림에 추가로 표시할 본문 문구 (접힌 알림에서는 null)
         body: String? = null,
     ): RemoteViews = RemoteViews(context.packageName, R.layout.notification_medication_reminder).apply {
         // 첫 표시를 16sp로 시작하고, 다음 표시부터 2sp씩 키운다.
@@ -404,11 +439,21 @@ class MedicationReminderScheduler @Inject constructor(
     }
 
     // 같은 회차의 반복 알림을 교체하거나 취소할 때 사용하는 고유 태그를 만든다.
-    private fun notificationTag(recordId: Long) = "$TagPrefix$recordId"
+    private fun notificationTag(
+        // 알림 태그를 생성할 복약 회차 ID
+        recordId: Long,
+    ) = "$TagPrefix$recordId"
 
     // 남은 복용 기간(7·3·1일) 안내 알림을 표시한다. 기존 복약 알림과 태그·ID를 분리해 자동 취소되지 않도록 한다.
     @SuppressLint("MissingPermission")
-    private fun showLowSupplyNotification(groupId: Long, medicationName: String, remainingDays: Long) {
+    private fun showLowSupplyNotification(
+        // 안내 대상 약 묶음 ID
+        groupId: Long,
+        // 알림 제목과 본문에 표시할 약 묶음 이름
+        medicationName: String,
+        // 알림에 안내할 남은 복용 일수
+        remainingDays: Long,
+    ) {
         val openApp = PendingIntent.getActivity(
             context, 0, Intent(context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -430,7 +475,12 @@ class MedicationReminderScheduler @Inject constructor(
     }
 
     // DST 오차 없이 오늘과 마지막 예정일 사이의 남은 달력 일수를 계산한다.
-    private fun remainingCalendarDays(today: String, lastDate: String): Long? {
+    private fun remainingCalendarDays(
+        // 시작 기준이 되는 오늘 날짜(yyyy-MM-dd)
+        today: String,
+        // 마지막 복용 예정 날짜(yyyy-MM-dd)
+        lastDate: String,
+    ): Long? {
         val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply {
             timeZone = TimeZone.getTimeZone("UTC")
             isLenient = false

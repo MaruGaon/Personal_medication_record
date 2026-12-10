@@ -163,7 +163,10 @@ internal data class HistoryCalendarDay(/* 복약 기록에서 사용하는 연�
 
 /** 일요일 시작, 인접 월 날짜를 포함한 4~6주 그리드. */
 // 일요일부터 시작하도록 이전·다음 달의 인접 날짜까지 포함한 표시용 달력 칸을 만든다.
-internal fun calendarDays(month: HistoryMonth): List<HistoryCalendarDay> {
+internal fun calendarDays(
+    // 4~6주 달력 그리드 날짜 칸을 생성할 대상 연월
+    month: HistoryMonth,
+): List<HistoryCalendarDay> {
     // 월별 표시 날짜를 생성하며 하루씩 이동할 기준 달력.
     val calendar = month.firstDayCalendar()
     // 현재 월의 첫 날짜 앞에 표시할 날짜 칸 수

@@ -39,6 +39,7 @@ internal data class MedicationCameraController(
 // 약 추가 화면의 카메라 버튼과 이미지 선택 결과를 OCR ViewModel에 연결한다. 인식 상태에 따라 스캔·후보·결과 화면을 연다.
 @Composable
 internal fun rememberMedicationCameraController(
+    // OCR 후보 선택을 확정했을 때 (배치 ID, 선택한 약품 목록)을 폼에 전달하는 콜백
     onMedicinesSelected: (String, List<CatalogMedication>) -> Unit = { _, _ -> },
 ): MedicationCameraController {
     if (LocalInspectionMode.current) return MedicationCameraController()
@@ -69,7 +70,10 @@ internal fun rememberMedicationCameraController(
 
 // OCR 후보 선택을 마친 뒤 폼에 반영한 약 이름 수를 보여 준다.
 @Composable
-internal fun MedicationRecognitionStatus(state: MedicationCameraUiState) {
+internal fun MedicationRecognitionStatus(
+    // 반영 완료된 OCR 결과를 포함한 카메라·이미지 인식 상태
+    state: MedicationCameraUiState,
+) {
     // 작업을 수행한 뒤 받은 결과
     val result = state.result ?: return
     Surface(modifier = Modifier.fillMaxWidth().testTag("medication_recognition_status"),

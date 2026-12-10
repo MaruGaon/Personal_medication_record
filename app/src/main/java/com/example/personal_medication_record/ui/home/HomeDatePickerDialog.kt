@@ -28,8 +28,11 @@ import java.util.TimeZone
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun HomeDatePickerDialog(
+    // 달력 팝업을 열 때 기본 선택 상태로 표시할 날짜 키(yyyy-MM-dd)
     selectedDateKey: String,
+    // 사용자가 날짜를 선택하고 확인 버튼을 눌렀을 때 선택된 날짜 항목을 전달하는 콜백
     onDatePicked: (DateSelectorItem) -> Unit,
+    // 팝업 바깥 터치나 취소 버튼으로 달력을 닫을 때 호출하는 콜백
     onDismiss: () -> Unit,
 ) {
     // 초기 밀리초
@@ -69,7 +72,10 @@ internal fun HomeDatePickerDialog(
 
 /** Material DatePicker의 UTC 자정을 날짜 문자열로 옮긴다. 기기 시차로 전날/다음날이 되지 않게 한다. */
 // Material 달력의 UTC 밀리초를 홈과 Room이 공유하는 날짜 키로 바꾼다.
-private fun dateSelectorItem(utcMillis: Long): DateSelectorItem {
+private fun dateSelectorItem(
+    // Material DatePicker에서 선택한 날짜의 UTC 자정 시각(밀리초)
+    utcMillis: Long,
+): DateSelectorItem {
     // 기기 시간대 변경으로 날짜가 하루 어긋나지 않도록 적용하는 UTC 기준.
     val utc = TimeZone.getTimeZone("UTC")
     // Material 달력에서 선택한 날의 UTC 자정.

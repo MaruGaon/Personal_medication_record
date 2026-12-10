@@ -78,7 +78,10 @@ class MainActivity : ComponentActivity() {
     }
 
     // 시스템이 앱을 시작할 때 호출한다. DB 초기화와 필수 권한 허용 상태에 따라 화면을 분기한다.
-    override fun onCreate(savedInstanceState: Bundle?) {
+    override fun onCreate(
+        // 시스템이 이전 액티비티 상태를 복원할 때 전달하는 번들(최초 실행이면 null)
+        savedInstanceState: Bundle?,
+    ) {
         super.onCreate(savedInstanceState)
         (application as? MedicationApplication)?.preloadCatalog()
         // 첫 프레임부터 권한 상태를 반영해 이미 허용된 경우 권한 안내 화면이 깜빡이지 않게 한다.
@@ -186,7 +189,10 @@ class MainActivity : ComponentActivity() {
 
 /** 홈 화면 아이콘의 별칭이 꺼져도 복약 화면이 함께 종료되지 않도록 실행 경로를 분리한다. */
 class MedicationLauncherActivity : Activity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
+    override fun onCreate(
+        // 시스템이 이전 액티비티 상태를 복원할 때 전달하는 번들(최초 실행이면 null)
+        savedInstanceState: Bundle?,
+    ) {
         super.onCreate(savedInstanceState)
         // 아이콘 별칭과 다른 태스크에서 고정된 MainActivity를 열거나 기존 화면으로 돌아간다.
         val mainIntent = Intent.makeMainActivity(ComponentName(this, MainActivity::class.java))

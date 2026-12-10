@@ -87,7 +87,10 @@ data class MedicationForm(
     val supplyDays: Int? = null,
 ) {
     // 약 추가·수정 ViewModel이 Compose 양식을 Room 저장용 도메인 값으로 검증하고 변환한다.
-    fun toRegistration(isEditing: Boolean = false): MedicationRegistration = MedicationRegistration(
+    fun toRegistration(
+        // 기존 약 수정 모드인지 여부(true이면 추가 일수 미입력 시 null 유지, false이면 계속 복용 기본값 적용)
+        isEditing: Boolean = false,
+    ): MedicationRegistration = MedicationRegistration(
         name = name.trim(),
         supplyDays = if (isEditing) supplyDays?.takeUnless { it == MedicationRegistration.ONGOING_SUPPLY_DAYS }
             else supplyDays ?: MedicationRegistration.ONGOING_SUPPLY_DAYS,

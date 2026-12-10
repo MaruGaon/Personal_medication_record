@@ -42,11 +42,17 @@ import com.example.personal_medication_record.domain.catalog.MedicationCandidate
 // OCR 후보 확인 화면을 전체 화면 팝업으로 열고 선택·제외·재시도·확정을 전달한다.
 @Composable
 internal fun MedicationCandidateDialog(
+    // 후보 그룹 목록과 현재 선택된 품목코드를 담은 OCR 화면 상태
     state: MedicationCameraUiState,
+    // 특정 그룹에서 라디오 버튼으로 약품 후보를 선택했을 때 (그룹 ID, 품목코드)를 전달하는 콜백
     onSelect: (String, String) -> Unit,
+    // 인식 결과에서 제외 버튼을 눌렀을 때 제외할 그룹 ID를 전달하는 콜백
     onExclude: (String) -> Unit,
+    // 선택한 약품들을 확정해 입력 폼에 반영하는 콜백
     onConfirm: () -> Unit,
+    // 다시 촬영 또는 다른 이미지 선택으로 돌아가는 콜백
     onRescan: () -> Unit,
+    // 닫기 버튼이나 뒤로가기로 후보 선택 팝업을 닫는 콜백
     onClose: () -> Unit,
 ) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(
@@ -58,11 +64,17 @@ internal fun MedicationCandidateDialog(
 // 인식된 약 이름 그룹별로 후보 목록과 현재 선택을 표시한다.
 @Composable
 internal fun MedicationCandidateContent(
+    // 후보 그룹 목록, 선택 상태, 확정 가능 여부를 담은 OCR 화면 상태
     state: MedicationCameraUiState,
+    // 특정 그룹에서 후보 약품을 선택했을 때 (그룹 ID, 품목코드)를 전달하는 콜백
     onSelect: (String, String) -> Unit,
+    // 특정 그룹의 제외 버튼을 눌렀을 때 그룹 ID를 전달하는 콜백
     onExclude: (String) -> Unit,
+    // 하단 '선택한 약 추가' 버튼 클릭 시 선택을 확정하는 콜백
     onConfirm: () -> Unit,
+    // 하단 '다시 스캔' 버튼 클릭 시 재스캔 또는 재선택을 요청하는 콜백
     onRescan: () -> Unit,
+    // 상단 '닫기' 버튼 클릭 시 후보 화면을 닫는 콜백
     onClose: () -> Unit,
 ) {
     Surface(color = Color(0xFFF6F9FF), modifier = Modifier.fillMaxSize().testTag("medication_candidate_screen")) {

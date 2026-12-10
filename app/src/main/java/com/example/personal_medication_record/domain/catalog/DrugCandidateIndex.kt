@@ -25,7 +25,10 @@ data class MedicationCandidateGroup(
 
 fun interface MedicationCandidateSearch {
     // OCR이 읽은 한 이름에 대해 비교할 품목 후보를 찾는 검색 계약이다.
-    suspend fun candidates(text: String): List<MedicationCandidateGroup>
+    suspend fun candidates(
+        // 후보를 조회할 OCR 인식 문자열
+        text: String,
+    ): List<MedicationCandidateGroup>
     // OCR 시작 전에 유사 이름 검색 인덱스를 준비하는 계약이다.
     suspend fun prepare() {}
 }
@@ -88,12 +91,22 @@ internal class DrugCandidateIndex private constructor(
 
     companion object {
         // 저장된 사전을 읽을 때 유사 이름 인덱스를 복원한다.
-        fun restore(medicines: List<CatalogMedication>, snapshot: CandidateIndexSnapshot, checkCancelled: () -> Unit) =
+        fun restore(
+            // 인덱스 번호와 연결할 약품 사전 목록
+            medicines: List<CatalogMedication>,
+            // 디스크 사전에서 복원한 유사 이름 검색 인덱스 스냅샷
+            snapshot: CandidateIndexSnapshot,
+            // 복원 도중 작업 취소 여부를 확인하는 콜백
+            checkCancelled: () -> Unit,
+        ) =
             DrugCandidateIndex(medicines, snapshot, checkCancelled)
     }
 
     // 정확히 일치하지 않은 OCR 줄에서 정규화 이름과 유사도를 이용해 제품 후보를 추린다.
-    fun find(rawLine: String): List<CatalogMedication> {
+    fun find(
+        // 유사 약품 후보를 찾을 OCR 원문 한 줄
+        rawLine: String,
+    ): List<CatalogMedication> {
         // 제품명 같은 제목을 제거한 OCR 후보 원문
         val raw = heading.replace(rawLine.trim(), "")
         // OCR에서 실제로 보인 부분만 뽑아 만든 이름.
@@ -157,10 +170,20 @@ internal class DrugCandidateIndex private constructor(
     }
 
     // 유사 후보를 좁힐 때 비교할 연속 두 글자 토큰을 만든다.
-    private fun bigrams(value: String): List<String> = (0 until (value.length - 1).coerceAtLeast(0)).map { value.substring(it, it + 2) }
+    private fun bigrams(
+        // 2글자 토큰으로 분해할 정규화 약 이름 문자열
+        value: String,
+    ): List<String> = (0 until (value.length - 1).coerceAtLeast(0)).map { value.substring(it, it + 2) }
 
     // 정확 일치가 없는 이름의 글자 오류 수를 추정해 후보 순위를 정한다.
-    private fun editDistance(a: String, b: String, limit: Int): Int {
+    private fun editDistance(
+        // 비교할 첫 번째 정규화 문자열(검색어)
+        a: String,
+        // 비교할 두 번째 정규화 문자열(후보 이름)
+        b: String,
+        // 계산을 조기 중단할 최대 허용 편집 거리
+        limit: Int,
+    ): Int {
         if (kotlin.math.abs(a.length - b.length) > limit) return limit + 1
         // 새 값과 비교하거나 복원할 직전 값
         var previous = IntArray(b.length + 1) { it }

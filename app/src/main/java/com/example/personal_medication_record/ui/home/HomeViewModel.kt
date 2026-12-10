@@ -199,13 +199,19 @@ class HomeViewModel @Inject constructor(
             isLoading = true, todayDateKey = todayDate.value))
 
     // 홈 날짜 줄에서 누른 날짜를 그대로 선택하고 범위 내 약 목록을 보여 준다.
-    fun selectDate(date: DateSelectorItem) {
+    fun selectDate(
+        // 사용자가 가로 날짜 줄에서 선택한 날짜 항목
+        date: DateSelectorItem,
+    ) {
         dateSelectionJob?.cancel()
         applyDateSelection(date.dateKey)
     }
 
     // 홈 달력으로 고른 날짜를 실제 DB 첫날·마지막 날에 따라 보정한 뒤 표시한다.
-    fun pickDate(date: DateSelectorItem) {
+    fun pickDate(
+        // 달력 팝업에서 사용자가 직접 선택한 날짜 항목
+        date: DateSelectorItem,
+    ) {
         // 달력에서 오늘을 골라도 DB 경계로 보정하지 않는다.
         if (date.dateKey == dateKey(Calendar.getInstance())) {
             selectToday()
@@ -249,7 +255,14 @@ class HomeViewModel @Inject constructor(
     }
 
     // 날짜 줄과 달력 선택이 공유한다. 필요하면 캐시 범위를 옮기고 스크롤 이벤트와 선택 상태를 갱신한다.
-    private fun applyDateSelection(date: String, notice: String? = null, scrollToDate: Boolean = false) {
+    private fun applyDateSelection(
+        // 선택 상태로 적용할 날짜 키(yyyy-MM-dd)
+        date: String,
+        // 날짜 경계 보정 시 홈 상단에 표시할 안내 문구(없으면 null)
+        notice: String? = null,
+        // 가로 날짜 줄을 선택 날짜로 자동 스크롤할지 여부
+        scrollToDate: Boolean = false,
+    ) {
         // 가로 날짜 줄을 확장해야 하는지 확인한다.
         val outsideVisibleRange = visibleDates.value.none { it.item.dateKey == date }
         if (outsideVisibleRange) navigation.value = HomeDateNavigation(date, custom = true)
@@ -266,20 +279,31 @@ class HomeViewModel @Inject constructor(
     }
 
     // 날짜 줄이 지정일로 이동한 뒤 소비한 이벤트를 지운다.
-    fun onDateScrollRequestHandled(request: DateSelectorScrollRequest) {
+    fun onDateScrollRequestHandled(
+        // 가로 날짜 줄에서 스크롤을 완료해 소비할 요청 객체
+        request: DateSelectorScrollRequest,
+    ) {
         // 이번 변경이나 비교에 사용하는 현재 값
         val current = dateSelection.value ?: return
         if (current.scrollRequest == request) dateSelection.value = current.copy(scrollRequest = null)
     }
 
     // 기록 캘린더에서 고른 날짜를 그대로 열고 홈 날짜 줄을 해당 위치로 이동한다.
-    fun openHistoryDate(date: String) {
+    fun openHistoryDate(
+        // 기록 화면 캘린더에서 선택해 홈으로 이동할 날짜 키(yyyy-MM-dd)
+        date: String,
+    ) {
         dateSelectionJob?.cancel()
         applyDateSelection(date, scrollToDate = true)
     }
 
     // 최근 복용 목록에서 선택한 회차의 날짜로 이동하고 해당 카드에 스크롤을 요청한다.
-    fun openRecord(date: String, medicationId: String) {
+    fun openRecord(
+        // 선택한 복용 기록이 속한 날짜 키(yyyy-MM-dd)
+        date: String,
+        // 홈 목록에서 스크롤해 보여 줄 복약 카드 식별자
+        medicationId: String,
+    ) {
         dateSelectionJob?.cancel()
         // DB에서 선택한 실제 기록의 날짜를 그대로 사용한다. 일반 달력의 경계 보정은 적용하지 않는다.
         if (visibleDates.value.none { it.item.dateKey == date }) navigation.value = HomeDateNavigation(date, custom = true)
@@ -295,7 +319,10 @@ class HomeViewModel @Inject constructor(
     }
 
     // 홈 목록이 회차 이동 요청을 처리하면 이벤트를 지우고 없는 기록은 안내한다.
-    fun onRecordScrollRequestHandled(request: HomeRecordScrollRequest) {
+    fun onRecordScrollRequestHandled(
+        // 홈 목록에서 스크롤 처리를 완료해 소비할 회차 이동 요청
+        request: HomeRecordScrollRequest,
+    ) {
         // 이번 변경이나 비교에 사용하는 현재 값
         val current = dateSelection.value ?: return
         if (current.recordScrollRequest != request) return
@@ -342,7 +369,10 @@ class HomeViewModel @Inject constructor(
     }
 
     // 상세 팝업에서 첫 실제 복용일과 기기 기준 오늘의 남은 기간을 표시한다.
-    suspend fun loadMedicationScheduleDetails(recordId: Long): MedicationScheduleDetails {
+    suspend fun loadMedicationScheduleDetails(
+        // 첫 복용일과 남은 기간을 조회할 DB 복약 회차 고유 ID
+        recordId: Long,
+    ): MedicationScheduleDetails {
         // 일정 요약 조회에 실패했을 때 대신 표시할 안내 문구
         val unavailable = context.getString(R.string.medication_load_short_error)
         // 실패 시 반환할 기본 상세 정보 모델
@@ -377,7 +407,10 @@ class HomeViewModel @Inject constructor(
     }
 
     // 복약 상세 팝업의 구성 약 중 약품 사전에 정확히 일치하는 약만 상세 검색 대상으로 반환한다.
-    suspend fun findSearchableMedicines(names: List<String>): Map<String, MedicationDetailSearchTarget> {
+    suspend fun findSearchableMedicines(
+        // 약품 사전에서 일치 여부를 확인할 구성 약 이름 목록
+        names: List<String>,
+    ): Map<String, MedicationDetailSearchTarget> {
         val uniqueNames = names.asSequence().map { it.trim() }.filter { it.isNotEmpty() }.distinct().toList()
         if (uniqueNames.isEmpty()) return emptyMap()
         return try {
@@ -408,7 +441,12 @@ class HomeViewModel @Inject constructor(
     }
 
     // 오늘 카드의 복용 상태를 바꿀 때 실제 버튼 시각을 Room에 전달하고 같은 회차의 중복 저장을 막는다.
-    fun setTaken(medication: MedicationUiItem, taken: Boolean) {
+    fun setTaken(
+        // 복용 상태를 변경할 홈 복약 카드 항목
+        medication: MedicationUiItem,
+        // 저장할 복용 완료 여부(true: 복용 완료, false: 미복용)
+        taken: Boolean,
+    ) {
         // DB에 저장된 복약 회차의 고유 ID
         val recordId = medication.recordId ?: return
         // IO 작업이 대기하더라도 완료 시각은 실제 버튼을 누른 순간으로 저장한다.
@@ -436,7 +474,10 @@ class HomeViewModel @Inject constructor(
     fun clearActionError() { mutableActionError.value = null }
 
     // 홈 삭제 확인 후 선택한 회차와 클릭 시각을 Repository에 전달해 이후 일정을 정리한다.
-    fun deleteMedication(id: String) {
+    fun deleteMedication(
+        // 삭제 확인 팝업에서 삭제를 확정한 홈 복약 카드 식별자
+        id: String,
+    ) {
         // DB에 저장된 복약 회차의 고유 ID
         val recordId = state.value.medications.firstOrNull { it.id == id }?.recordId
         if (recordId == null) {
@@ -492,11 +533,19 @@ private data class HomeRangeCache(
     val error: String? = null,
 ) {
     // 현재 메모리 캐시에 선택일의 목록을 표시할 수 있는지 판정한다.
-    fun contains(date: String): Boolean = loaded && date >= dates.first().item.dateKey && date <= dates.last().item.dateKey
+    fun contains(
+        // 캐시 범위에 포함되는지 확인할 날짜 키(yyyy-MM-dd)
+        date: String,
+    ): Boolean = loaded && date >= dates.first().item.dateKey && date <= dates.last().item.dateKey
 }
 
 // 오늘과 마지막 예정 날짜를 비교해 남은 달력 일수를 구한다.
-private fun Context.remainingPeriodLabel(today: String, lastDate: String): String {
+private fun Context.remainingPeriodLabel(
+    // 남은 기간 계산의 기준이 되는 오늘 날짜 키(yyyy-MM-dd)
+    today: String,
+    // 아직 복용하지 않은 마지막 예정 날짜 키(yyyy-MM-dd)
+    lastDate: String,
+): String {
     if (lastDate == today) return getString(R.string.home_details_period_today)
     // DST 오차 없이 정확한 달력 일수 차이를 계산하기 위한 UTC 기준 날짜 포맷터
     val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply {
@@ -516,7 +565,10 @@ private fun Context.remainingPeriodLabel(today: String, lastDate: String): Strin
 }
 
 // 홈 카드 하단 용량·종류 뒤에 붙일 짧은 남은 기간 문구를 만든다.
-private fun Context.homeCardRemainingLabel(period: GroupRemainingPeriod): String? {
+private fun Context.homeCardRemainingLabel(
+    // 약 묶음의 총 일수·완료 횟수·남은 예정 일수 요약 정보
+    period: GroupRemainingPeriod,
+): String? {
     if (period.supplyDays == MedicationRegistration.ONGOING_SUPPLY_DAYS) {
         return getString(R.string.home_details_period_ongoing)
     }
@@ -528,7 +580,10 @@ private fun Context.homeCardRemainingLabel(period: GroupRemainingPeriod): String
 }
 
 // Room에서 읽은 회차를 홈 약 카드의 시간, 용량, 완료 시각과 상태로 변환한다.
-private fun MedicationOccurrence.toHomeItem(context: Context): MedicationUiItem {
+private fun MedicationOccurrence.toHomeItem(
+    // 시간·단위·문구 문자열 리소스를 불러올 안드로이드 컨텍스트
+    context: Context,
+): MedicationUiItem {
     // 해석한 시각
     val parsedTime = MedicationTime(time.substring(0, 2).toInt(), time.substring(3, 5).toInt())
     // 상세 팝업에 표시할 구성 약과 1회 복용량. 단일 약의 문구는 카드에서도 사용한다.
@@ -554,10 +609,16 @@ private fun MedicationOccurrence.toHomeItem(context: Context): MedicationUiItem 
 }
 
 // 홈 선택과 날짜 범위 계산에서 사용할 현지 날짜 키를 만든다.
-private fun dateKey(calendar: Calendar): String = MedicationSchedule.dateAt(calendar.timeInMillis)
+private fun dateKey(
+    // 날짜 키(yyyy-MM-dd)로 변환할 Calendar 객체
+    calendar: Calendar,
+): String = MedicationSchedule.dateAt(calendar.timeInMillis)
 
 // 복원한 선택 날짜가 오늘 주변인지 확인해 홈 날짜 줄의 첫 범위를 정한다.
-private fun initialNavigation(selected: String): HomeDateNavigation {
+private fun initialNavigation(
+    // 복원되거나 초기 선택된 날짜 키(yyyy-MM-dd)
+    selected: String,
+): HomeDateNavigation {
     // 오늘 날짜의 현지 DB 키. 홈의 선택과 당일 상태 변경 허용에 사용한다.
     val today = dateKey(Calendar.getInstance())
     return if (selected >= shiftMonth(today, -1) && selected <= shiftMonth(today, 1)) HomeDateNavigation(today)
@@ -565,7 +626,14 @@ private fun initialNavigation(selected: String): HomeDateNavigation {
 }
 
 // DB 기록 경계와 오늘을 이용해 가로 날짜 줄에 보여 줄 날짜를 생성한다.
-private fun Context.visibleHomeDates(location: HomeDateNavigation, bounds: MedicationDateBounds, today: String): List<HomeDate> {
+private fun Context.visibleHomeDates(
+    // 현재 날짜 줄의 기준일과 사용자 직접 이동 여부
+    location: HomeDateNavigation,
+    // DB에 저장된 첫·마지막 활성 회차 날짜 경계
+    bounds: MedicationDateBounds,
+    // 기기 기준 오늘 날짜 키(yyyy-MM-dd)
+    today: String,
+): List<HomeDate> {
     // 홈 날짜 목록에 기록이 없을 때 사용하는 한 달 전 경계.
     val before = shiftMonth(location.anchor, -1)
     // 홈 날짜 줄의 기본 미래 경계인 오늘부터 30일 뒤 날짜.
@@ -593,7 +661,12 @@ private fun Context.visibleHomeDates(location: HomeDateNavigation, bounds: Medic
 }
 
 // 홈 날짜 캐시의 앞뒤 한 달 경계를 계산한다.
-private fun shiftMonth(date: String, amount: Int): String {
+private fun shiftMonth(
+    // 이동 기준이 되는 날짜 키(yyyy-MM-dd)
+    date: String,
+    // 기준 날짜에서 더하거나 뺄 월 수(음수면 과거, 양수면 미래)
+    amount: Int,
+): String {
     // 날짜와 시각을 문자열로 변환하거나 해석하는 포맷터
     val format = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply { isLenient = false }
     // 현지 날짜 키를 읽고 월 또는 일 단위로 이동하는 달력.
@@ -602,7 +675,10 @@ private fun shiftMonth(date: String, amount: Int): String {
 }
 
 // 날짜 키 한 개를 가로 선택 항목과 화면 제목 문구로 변환한다.
-private fun Context.homeDate(date: String): HomeDate {
+private fun Context.homeDate(
+    // 화면 표시용 HomeDate로 변환할 날짜 키(yyyy-MM-dd)
+    date: String,
+): HomeDate {
     // 날짜와 시각을 문자열로 변환하거나 해석하는 포맷터
     val format = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply { isLenient = false }
     // 현지 날짜 키를 읽고 월 또는 일 단위로 이동하는 달력.
@@ -612,7 +688,10 @@ private fun Context.homeDate(date: String): HomeDate {
 }
 
 // 선택일 주변에 Room 목록을 미리 읽을 날짜 범위를 만든다.
-private fun Context.homeDates(selectedDate: String): List<HomeDate> {
+private fun Context.homeDates(
+    // 앞뒤 한 달 캐시 범위의 기준이 되는 선택 날짜 키(yyyy-MM-dd)
+    selectedDate: String,
+): List<HomeDate> {
     // 조회 결과나 화면 항목을 다시 찾을 때 사용하는 키
     val key = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT)
     // 그리거나 배치할 영역의 중심 위치
@@ -629,7 +708,12 @@ private fun Context.homeDates(selectedDate: String): List<HomeDate> {
 }
 
 // 홈 날짜 줄 또는 캐시에 사용할 날짜 목록을 양 끝을 포함해 생성한다.
-private fun Context.homeDatesBetween(start: String, endKey: String): List<HomeDate> {
+private fun Context.homeDatesBetween(
+    // 생성 범위의 시작 날짜 키(yyyy-MM-dd, 포함)
+    start: String,
+    // 생성 범위의 종료 날짜 키(yyyy-MM-dd, 포함)
+    endKey: String,
+): List<HomeDate> {
     // 조회 결과나 화면 항목을 다시 찾을 때 사용하는 키
     val key = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply { isLenient = false }
     // 현지 날짜 키를 읽고 월 또는 일 단위로 이동하는 달력.
@@ -648,10 +732,18 @@ private fun Context.homeDatesBetween(start: String, endKey: String): List<HomeDa
 }
 
 // Room 날짜 범위 조회의 배타적 종료일을 계산한다.
-private fun dayAfter(date: String): String = shiftDays(date, 1)
+private fun dayAfter(
+    // 다음 날을 구할 기준 날짜 키(yyyy-MM-dd)
+    date: String,
+): String = shiftDays(date, 1)
 
 // 홈의 오늘 이전 이틀과 미래 30일 등 날짜 경계를 계산한다.
-private fun shiftDays(date: String, amount: Int): String {
+private fun shiftDays(
+    // 이동 기준이 되는 날짜 키(yyyy-MM-dd)
+    date: String,
+    // 기준 날짜에서 더하거나 뺄 일 수(음수면 과거, 양수면 미래)
+    amount: Int,
+): String {
     // 날짜와 시각을 문자열로 변환하거나 해석하는 포맷터
     val format = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply { isLenient = false }
     // 현지 날짜 키를 읽고 월 또는 일 단위로 이동하는 달력.

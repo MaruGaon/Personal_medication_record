@@ -20,7 +20,10 @@ internal data class MedicationSaveController(
 
 // 약 추가 폼의 Compose 세션을 Hilt 저장 ViewModel과 연결한다. 같은 세션의 완료를 한 번만 화면에 전달한다.
 @Composable
-internal fun rememberMedicationSaveController(onSaved: (MedicationForm) -> Unit): MedicationSaveController {
+internal fun rememberMedicationSaveController(
+    // Room 등록 트랜잭션이 성공했을 때 저장된 복약 폼을 상위에 한 번만 전달하는 콜백
+    onSaved: (MedicationForm) -> Unit,
+): MedicationSaveController {
     // 프리뷰에서는 Hilt/Room에 접근하지 않는다.
     if (LocalInspectionMode.current) return MedicationSaveController()
     // 세션 식별자

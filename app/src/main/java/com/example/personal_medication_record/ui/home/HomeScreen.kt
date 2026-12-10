@@ -66,23 +66,41 @@ import kotlinx.coroutines.launch
 // 홈 날짜 줄과 약 목록, 길게 누르기로 여는 복약 상세를 표시한다.
 @Composable
 fun HomeScreen(
+    // 홈 화면에 표시할 날짜 목록, 선택 날짜, 약 목록, 로딩·오류 상태
     uiState: HomeUiState,
+    // 상단 가로 날짜 줄에서 날짜를 탭했을 때 선택 날짜를 변경하는 콜백
     onDateSelected: (DateSelectorItem) -> Unit,
+    // 하단 '약 추가하기' 버튼을 눌렀을 때 약 추가 화면으로 이동하는 콜백
     onAddMedication: () -> Unit,
+    // 복약 상세 팝업에서 '수정하기'를 눌렀을 때 약 수정 화면으로 이동하는 콜백
     onEditMedication: (MedicationUiItem) -> Unit,
+    // 약 카드 스와이프 삭제 확인 팝업에서 삭제를 확정했을 때 카드 ID를 전달하는 콜백
     onDeleteMedication: (String) -> Unit,
+    // 외부(Scaffold 패딩 등)에서 전달하는 레이아웃 Modifier
     modifier: Modifier = Modifier,
+    // 홈 약 목록 LazyColumn의 스크롤 상태(상위 호스트에서 유지)
     listState: LazyListState = rememberLazyListState(),
+    // 약 목록 조회 실패 시 '다시 시도' 버튼을 눌렀을 때 재조회를 요청하는 콜백
     onRetry: () -> Unit = {},
+    // 오늘 약 카드를 탭했을 때 (선택 카드, 변경할 복용 완료 여부)를 전달하는 콜백
     onTakenChanged: ((MedicationUiItem, Boolean) -> Unit)? = null,
+    // 상단 '오늘' 텍스트를 탭했을 때 오늘 날짜로 이동·스크롤하는 콜백
     onTodayClick: (() -> Unit)? = null,
+    // 가로 날짜 줄의 자동 스크롤 요청을 소비 완료했음을 ViewModel에 알리는 콜백
     onDateScrollRequestHandled: (DateSelectorScrollRequest) -> Unit = {},
+    // 기록 탭에서 넘어온 특정 약 카드 스크롤 요청을 소비 완료했음을 알리는 콜백
     onRecordScrollRequestHandled: (HomeRecordScrollRequest) -> Unit = {},
+    // 알림 또는 정확한 알람 권한이 꺼져 있을 때 홈 상단에 표시할 안내 배너 슬롯
     reminderPermissionNotice: (@Composable () -> Unit)? = null,
+    // 날짜 텍스트를 눌러 연 달력 팝업에서 날짜를 직접 골랐을 때 호출하는 콜백
     onDatePicked: (DateSelectorItem) -> Unit = onDateSelected,
+    // 복약 상세 팝업이 열릴 때 recordId로 첫 복용일과 남은 기간을 비동기 조회하는 함수
     loadMedicationScheduleDetails: (suspend (Long) -> MedicationScheduleDetails)? = null,
+    // 복약 상세 팝업의 구성 약 이름 목록 중 약품 사전에 있는 항목만 검색 대상으로 조회하는 함수
     findSearchableMedicines: (suspend (List<String>) -> Map<String, MedicationDetailSearchTarget>)? = null,
+    // 복약 상세 팝업에서 사전에 있는 구성 약을 탭했을 때 (제품명, 품목기준코드)로 약 상세 화면을 여는 콜백
     onOpenDrugDetail: ((String, String?) -> Unit)? = null,
+    // 홈 우측 상단 옵션(톱니바퀴) 버튼을 눌렀을 때 옵션 화면으로 이동하는 콜백
     onOpenSettings: (() -> Unit)? = null,
 ) {
     // 상세 팝업을 열어 둔 선택 날짜의 복약 카드 ID.

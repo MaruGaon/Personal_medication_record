@@ -53,7 +53,12 @@ private val CaptionColor = Color(0xFF62718C)
 
 // 기록 탭에서 선택한 달의 복용률, 상태별 일수와 분포를 표시한다.
 @Composable
-internal fun MonthlyMedicationOverviewCard(uiState: HistoryUiState, modifier: Modifier = Modifier) {
+internal fun MonthlyMedicationOverviewCard(
+    // 선택된 연월과 날짜별 복용 집계 정보를 담은 기록 화면 UI 상태
+    uiState: HistoryUiState,
+    // 카드 외부 레이아웃을 지정하는 Modifier
+    modifier: Modifier = Modifier,
+) {
     // 월간 현황의 제목과 기간을 정하는 선택 연월.
     val month = uiState.displayedMonth
     // 선택 월의 복용률, 완료·일부 누락·미복용 일수 집계.
@@ -100,7 +105,16 @@ internal fun MonthlyMedicationOverviewCard(uiState: HistoryUiState, modifier: Mo
 
 // 월간 현황에서 완료 또는 미복용 일수를 카드로 그린다.
 @Composable
-private fun OverviewDayMetric(label: String, count: Int, completed: Boolean, modifier: Modifier) {
+private fun OverviewDayMetric(
+    // 카드에 표시할 상태 라벨(예: 복용 완료, 미복용)
+    label: String,
+    // 해당 상태에 해당하는 월간 일수
+    count: Int,
+    // 완료 지표 카드인지 여부(true: 완료 색상·체크 아이콘, false: 미복용 색상·X 아이콘)
+    completed: Boolean,
+    // 카드 너비 등 레이아웃을 지정하는 Modifier
+    modifier: Modifier,
+) {
     // 완료 또는 미복용 상태의 카드와 배지 강조색.
     val color = if (completed) Color(0xFF17AA95) else Color(0xFFEF526D)
     Surface(modifier.heightIn(min = 116.dp), color = if (completed) Color(0xFFEAF9F5) else Color(0xFFFFEFF2),
@@ -116,7 +130,10 @@ private fun OverviewDayMetric(label: String, count: Int, completed: Boolean, mod
 
 // 월간 복용률을 원형 진행률과 퍼센트로 표시한다.
 @Composable
-private fun AdherenceRing(percent: Int) {
+private fun AdherenceRing(
+    // 원형 진행률과 중앙 텍스트로 표시할 월간 복용률(0~100%)
+    percent: Int,
+) {
     Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.matchParentSize().padding(4.dp)) {
             // 원형 복용률 그래프를 그릴 선 두께와 끝 모양.
@@ -130,7 +147,16 @@ private fun AdherenceRing(percent: Int) {
 
 // 월간 상태 분포 막대에 대응하는 범례와 일수를 표시한다.
 @Composable
-private fun OverviewLegend(label: String, count: Int, color: Color, modifier: Modifier) {
+private fun OverviewLegend(
+    // 범례 항목의 상태 이름(예: 복용 완료, 일부 누락, 미복용)
+    label: String,
+    // 해당 상태에 속하는 일수
+    count: Int,
+    // 상태 분포 막대와 대응되는 범례 원형 색상
+    color: Color,
+    // 범례 열 너비 등 레이아웃을 지정하는 Modifier
+    modifier: Modifier,
+) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Canvas(Modifier.size(7.dp)) { drawCircle(color) }
@@ -142,7 +168,12 @@ private fun OverviewLegend(label: String, count: Int, color: Color, modifier: Mo
 
 // 현재 복용 약을 먼저 보여 주고 과거 목록은 펼쳤을 때 표시한다.
 @Composable
-internal fun HistoryMedicationSection(lists: HistoryMedicationLists, onRetry: () -> Unit) {
+internal fun HistoryMedicationSection(
+    // 현재 복용 중·이전 복용 약 이름 목록과 로딩·오류 상태
+    lists: HistoryMedicationLists,
+    // 약 이름 목록 조회 실패 시 '다시 시도' 버튼을 눌렀을 때 재조회를 요청하는 콜백
+    onRetry: () -> Unit,
+) {
     var previousExpanded by rememberSaveable { mutableStateOf(false) }
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -204,7 +235,10 @@ internal fun HistoryMedicationSection(lists: HistoryMedicationLists, onRetry: ()
 }
 
 @Composable
-private fun MedicationNameRows(names: List<String>) {
+private fun MedicationNameRows(
+    // 세로 목록 행으로 표시할 약 이름 목록
+    names: List<String>,
+) {
     if (names.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         names.forEach { name ->
@@ -224,9 +258,13 @@ private fun MedicationNameRows(names: List<String>) {
 // 기록 탭의 최근 완료 목록과 로딩·오류 상태를 그린다.
 @Composable
 internal fun RecentMedicationRecords(
+    // 최근 복용 기록 목록과 로딩·오류 상태를 포함한 기록 화면 UI 상태
     uiState: HistoryUiState,
+    // 섹션 카드 외부 레이아웃을 지정하는 Modifier
     modifier: Modifier = Modifier,
+    // 최근 기록 조회 실패 시 '다시 시도' 버튼을 눌렀을 때 호출하는 콜백
     onRetry: () -> Unit = {},
+    // 최근 복용 기록 한 행을 탭했을 때 선택된 기록 항목을 전달하는 콜백
     onRecordSelected: (HistoryIntakeItem) -> Unit = {},
 ) {
     Surface(modifier.fillMaxWidth().testTag("history_recent_records"),
@@ -254,7 +292,12 @@ internal fun RecentMedicationRecords(
 
 // 최근 기록 한 줄에 날짜와 실제 복용 시각을 표시하고 선택 이벤트를 보낸다.
 @Composable
-private fun RecentMedicationRow(record: HistoryIntakeItem, onClick: () -> Unit) {
+private fun RecentMedicationRow(
+    // 한 행에 표시할 최근 복용 회차 정보(날짜, 약 이름, 예정·복용 시각, 용량 등)
+    record: HistoryIntakeItem,
+    // 행을 탭했을 때 해당 날짜의 홈 복약 카드로 이동하기 위해 호출하는 콜백
+    onClick: () -> Unit,
+) {
     // 완료 또는 미복용 상태의 카드와 배지 강조색.
     val color = if (record.isTaken) CompletedBlue else MissedRed
     // 최근 복용 기록의 상태 배지와 약 아이콘에 적용할 배경색.
@@ -298,7 +341,14 @@ private fun RecentMedicationRow(record: HistoryIntakeItem, onClick: () -> Unit) 
 
 // 최근 기록과 월간 상태 카드의 완료 또는 미복용 아이콘을 그린다.
 @Composable
-private fun RecordStatusMark(completed: Boolean, color: Color, modifier: Modifier) {
+private fun RecordStatusMark(
+    // 완료 상태인지 여부(true: 체크 기호, false: X 기호)
+    completed: Boolean,
+    // 아이콘 원형 배경에 사용할 상태 강조색
+    color: Color,
+    // 아이콘 크기 등 레이아웃을 지정하는 Modifier
+    modifier: Modifier,
+) {
     Canvas(modifier) {
         drawCircle(color)
         // 원형 복용률 그래프를 그릴 선 두께와 끝 모양.

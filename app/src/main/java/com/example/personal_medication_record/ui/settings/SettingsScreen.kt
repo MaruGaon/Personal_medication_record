@@ -86,7 +86,9 @@ private val OneUiSwitchOffTrack = Color(0xFFC7CBD1)
 /** Hilt ViewModel과 연결되는 옵션 화면 진입점. */
 @Composable
 internal fun SettingsScreen(
+    // 상단 뒤로가기 버튼이나 시스템 뒤로가기로 옵션 화면을 닫는 콜백
     onBack: () -> Unit,
+    // 외부(Scaffold 패딩 등)에서 전달하는 레이아웃 Modifier
     modifier: Modifier = Modifier,
 ) {
     val viewModel: SettingsViewModel = hiltViewModel()
@@ -108,13 +110,21 @@ internal fun SettingsScreen(
 /** 삼성 One UI 스타일(확장형 헤더 + 26dp 둥근 그룹 카드)의 순수 UI 옵션 화면. */
 @Composable
 internal fun SettingsContent(
+    // 화면에 표시할 현재 앱 설정 값(재알림 간격, 남은 기간 알림 사용 여부)
     settings: AppSettings,
+    // '앱 정보' 카드에 표시할 앱 버전 문자열(BuildConfig.VERSION_NAME)
     appVersion: String,
+    // 상단 툴바 뒤로가기 버튼 클릭 시 옵션 화면을 닫는 콜백
     onBack: () -> Unit,
+    // 재알림 간격 선택 다이얼로그에서 고른 분 단위 값(0이면 사용 안 함)을 저장하는 콜백
     onRepeatIntervalSelected: (Int) -> Unit,
+    // '남은 기간 알림(7·3·1일)' 스위치 토글 시 새 상태를 저장하는 콜백
     onLowSupplyAlertChanged: (Boolean) -> Unit,
+    // '시스템 알림 설정' 행 클릭 시 Android 앱 알림 설정 화면을 여는 콜백
     onOpenSystemNotifications: () -> Unit,
+    // '앱 권한 설정' 행 클릭 시 Android 앱 상세 설정 화면을 여는 콜백
     onOpenAppPermissions: () -> Unit,
+    // 외부에서 전달하는 레이아웃 Modifier
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -239,7 +249,10 @@ internal fun SettingsContent(
 }
 
 @Composable
-private fun OneUiSectionHeader(title: String) {
+private fun OneUiSectionHeader(
+    // 설정 카드 그룹 상단에 표시할 섹션 제목 문자열
+    title: String,
+) {
     Text(
         text = title,
         color = OneUiSecondaryInk,
@@ -251,7 +264,10 @@ private fun OneUiSectionHeader(title: String) {
 }
 
 @Composable
-private fun OneUiSettingsCard(content: @Composable ColumnScope.() -> Unit) {
+private fun OneUiSettingsCard(
+    // 둥근 설정 카드 내부에 세로로 배치할 설정 항목 Composable 콘텐츠
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
         shape = RoundedCornerShape(26.dp),
@@ -272,11 +288,17 @@ private fun OneUiItemDivider() {
 
 @Composable
 private fun OneUiActionRow(
+    // 설정 행의 주 제목 문자열
     title: String,
+    // 제목 아래에 표시할 현재 설정값 또는 보조 설명 문자열
     subtitle: String,
+    // 설정 행을 눌렀을 때 실행할 동작 콜백
     onClick: () -> Unit,
+    // 외부에서 전달하는 레이아웃 Modifier
     modifier: Modifier = Modifier,
+    // 보조 설명 문구에 적용할 글자 색상
     subtitleColor: Color = OneUiSecondaryInk,
+    // 오른쪽 끝에 이동 화살표(>)를 표시할지 여부
     showChevron: Boolean = false,
 ) {
     Row(
@@ -303,10 +325,15 @@ private fun OneUiActionRow(
 
 @Composable
 private fun OneUiSwitchRow(
+    // 스위치 설정 행의 주 제목 문자열
     title: String,
+    // 제목 아래에 표시할 기능 설명 문자열
     subtitle: String,
+    // 현재 스위치의 켜짐/꺼짐 상태
     checked: Boolean,
+    // 행 또는 스위치를 눌러 상태가 바뀔 때 새 Boolean 값을 전달하는 콜백
     onCheckedChange: (Boolean) -> Unit,
+    // 외부에서 전달하는 레이아웃 Modifier
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -336,7 +363,12 @@ private fun OneUiSwitchRow(
 }
 
 @Composable
-private fun OneUiInfoRow(title: String, value: String) {
+private fun OneUiInfoRow(
+    // 왼쪽에 표시할 정보 항목 이름
+    title: String,
+    // 오른쪽에 표시할 읽기 전용 정보 값 문자열
+    value: String,
+) {
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp)
             .padding(horizontal = 20.dp, vertical = 14.dp),
@@ -350,8 +382,11 @@ private fun OneUiInfoRow(title: String, value: String) {
 
 @Composable
 private fun OneUiRepeatIntervalDialog(
+    // 현재 선택되어 있는 재알림 간격(분 단위, 0이면 사용 안 함)
     selectedMinutes: Int,
+    // 라디오 항목에서 새 재알림 간격(분)을 선택했을 때 호출하는 콜백
     onSelect: (Int) -> Unit,
+    // 취소 버튼이나 바깥 터치로 다이얼로그를 닫을 때 호출하는 콜백
     onDismiss: () -> Unit,
 ) {
     Dialog(
@@ -419,7 +454,12 @@ private fun OneUiRepeatIntervalDialog(
 }
 
 @Composable
-private fun OneUiBackIcon(tint: Color, modifier: Modifier = Modifier) {
+private fun OneUiBackIcon(
+    // 뒤로가기 화살표 선에 적용할 색상
+    tint: Color,
+    // 아이콘 크기를 포함한 레이아웃 Modifier
+    modifier: Modifier = Modifier,
+) {
     Canvas(modifier) {
         val stroke = 2.2.dp.toPx()
         val midY = size.height * 0.5f
@@ -429,7 +469,10 @@ private fun OneUiBackIcon(tint: Color, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun repeatIntervalLabel(minutes: Int): String = if (minutes > 0) {
+private fun repeatIntervalLabel(
+    // 화면 문구로 변환할 재알림 간격(분 단위, 0 이하면 사용 안 함)
+    minutes: Int,
+): String = if (minutes > 0) {
     stringResource(R.string.settings_repeat_interval_minutes, minutes)
 } else {
     stringResource(R.string.settings_repeat_interval_off)

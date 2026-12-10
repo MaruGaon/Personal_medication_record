@@ -36,7 +36,12 @@ class PillIdentificationPhotoLoader @Inject constructor(
     // 현재·다음 페이지에 같은 낱알 이미지가 나올 때 재사용하는 메모리 캐시.
     private val cache = object : LruCache<String, Bitmap>(8 * 1024 * 1024) {
         // 특징 검색 썸네일 메모리 캐시의 사용량을 비트맵 바이트 단위로 계산한다.
-        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+        override fun sizeOf(
+            // 캐시 항목 키(이미지 URL)
+            key: String,
+            // 크기를 측정할 캐시된 비트맵
+            value: Bitmap,
+        ): Int = value.byteCount
     }
     // 낱알 식별 이미지 썸네일을 저장하는 캐시 디렉터리
     private val thumbnailDirectory = File(context.cacheDir, "pill_identification_thumbnails")
@@ -48,7 +53,10 @@ class PillIdentificationPhotoLoader @Inject constructor(
     private val trimLock = ReentrantLock()
 
     // 특징 검색 결과의 약 사진 또는 마크를 불러온다. 메모리와 디스크 캐시를 우선 사용한다.
-    suspend fun load(url: String): Bitmap? {
+    suspend fun load(
+        // 불러올 낱알 사진 또는 식별 마크의 HTTPS URL
+        url: String,
+    ): Bitmap? {
         // 낱알 사진을 받을 URL을 검증하고 정규화한 값.
         val address = url.toHttpUrlOrNull()?.takeIf { it.isHttps } ?: return null
         // 이미지 캐시에서 같은 사진을 찾기 위한 URL 키
@@ -84,19 +92,32 @@ class PillIdentificationPhotoLoader @Inject constructor(
     }
 
     // 캐시가 없을 때 OkHttp로 이미지를 요청한다. 화면을 벗어나 요청이 취소되면 네트워크 호출도 중단한다.
-    private suspend fun download(address: HttpUrl): Bitmap? {
+    private suspend fun download(
+        // 검증·정규화된 낱알 이미지 요청 URL
+        address: HttpUrl,
+    ): Bitmap? {
         return suspendCancellableCoroutine { continuation ->
             // 네트워크 요청 한 건의 실행과 취소를 관리하는 객체
             val call = client.newCall(Request.Builder().url(address).build())
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 // 이미지 다운로드의 실패를 로더의 비동기 결과로 전달한다.
-                override fun onFailure(call: Call, e: IOException) {
+                override fun onFailure(
+                    // 실패한 OkHttp 요청 호출 객체
+                    call: Call,
+                    // 발생한 네트워크 입출력 예외
+                    e: IOException,
+                ) {
                     if (continuation.isActive) continuation.resume(null)
                 }
 
                 // HTTP 응답을 확인하고 사진 디코딩에 사용할 데이터를 전달한다.
-                override fun onResponse(call: Call, response: Response) {
+                override fun onResponse(
+                    // 완료된 OkHttp 요청 호출 객체
+                    call: Call,
+                    // 서버에서 수신한 HTTP 응답
+                    response: Response,
+                ) {
                     // 비트맵
                     val bitmap = try {
                         response.use {
@@ -116,7 +137,12 @@ class PillIdentificationPhotoLoader @Inject constructor(
     }
 
     // 다른 페이지에서 같은 사진을 다시 요청할 때 쓸 디스크 썸네일을 저장한다.
-    private fun saveThumbnail(file: File, bitmap: Bitmap) {
+    private fun saveThumbnail(
+        // 썸네일 PNG를 저장할 디스크 캐시 파일
+        file: File,
+        // 저장할 축소 썸네일 비트맵
+        bitmap: Bitmap,
+    ) {
         if (!thumbnailDirectory.isDirectory && !thumbnailDirectory.mkdirs() && !thumbnailDirectory.isDirectory) return
         // 파일 저장 도중 실패해도 기존 파일을 복구할 수 있게 하는 AtomicFile
         val atomic = AtomicFile(file)
@@ -165,7 +191,10 @@ class PillIdentificationPhotoLoader @Inject constructor(
     }
 
     // 다운로드한 약 사진을 목록에 적합한 크기의 비트맵으로 디코딩한다.
-    private fun decodeThumbnail(bytes: ByteArray): Bitmap? {
+    private fun decodeThumbnail(
+        // 다운로드한 원본 이미지 바이트 배열
+        bytes: ByteArray,
+    ): Bitmap? {
         // 현재 선택하거나 적용할 수 있는 설정
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)

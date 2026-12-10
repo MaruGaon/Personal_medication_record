@@ -35,9 +35,13 @@ import java.util.UUID
 // 홈에서 길게 누른 복약 회차의 설정을 ViewModel로 불러와 수정 폼 또는 오류 상태를 표시한다.
 @Composable
 internal fun EditMedicationScreen(
+    // 홈에서 수정 대상으로 선택한 복약 회차(레코드)의 DB ID
     recordId: Long,
+    // 뒤로가기 버튼이나 시스템 뒤로가기로 수정 화면을 닫는 콜백
     onBack: () -> Unit,
+    // DB 수정 저장이 완료되었을 때 상위에 알려 화면을 닫는 콜백
     onSaved: () -> Unit,
+    // 외부(Scaffold 패딩 등)에서 전달하는 레이아웃 Modifier
     modifier: Modifier = Modifier,
 ) {
     // 세션 식별자
@@ -91,13 +95,21 @@ internal fun EditMedicationScreen(
 // 현재 약 설정으로 복원한 수정 초안과 자동완성을 약 추가 공용 양식에 연결한다.
 @Composable
 private fun EditMedicationForm(
+    // 현재 사용자가 편집 중인 복약 수정 초안 상태
     draft: AddMedicationUiState,
+    // 입력 필드 변경 시 갱신된 수정 초안을 반영하는 콜백
     onDraftChange: (AddMedicationUiState) -> Unit,
+    // DB에서 읽어 온 기존 약 설정 상세 정보(계속 복용 여부, 남은 회차, 총 일수)
     details: MedicationEditDetails,
+    // 수정 저장 트랜잭션이 진행 중인지 여부
     isSaving: Boolean,
+    // 저장 실패 시 하단에 표시할 오류 메시지(오류가 없으면 null)
     error: String?,
+    // 상단 뒤로가기 버튼 클릭 시 수정 화면을 닫는 콜백
     onBack: () -> Unit,
+    // 하단 수정 버튼 클릭 시 검증된 폼 데이터를 저장하는 콜백
     onSave: (MedicationForm) -> Unit,
+    // 외부에서 전달하는 레이아웃 Modifier
     modifier: Modifier,
 ) {
     // 현재 입력어와 일치하는 자동완성 후보 및 조회 상태

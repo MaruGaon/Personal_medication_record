@@ -17,7 +17,9 @@ internal data class MedicationNameSuggestionsController(
 // 약 추가·수정과 이름 검색에서 Hilt 자동완성 ViewModel을 얻고 화면별 후보 제한과 이벤트를 연결한다.
 @Composable
 internal fun rememberMedicationNameSuggestions(
+    // 자동완성 조회 시 요청할 최대 후보 개수
     limit: Int = 3,
+    // 화면별로 독립된 ViewModel 인스턴스를 구분하기 위한 Hilt ViewModel 키
     key: String? = null,
 ): MedicationNameSuggestionsController {
     if (LocalInspectionMode.current) return MedicationNameSuggestionsController()

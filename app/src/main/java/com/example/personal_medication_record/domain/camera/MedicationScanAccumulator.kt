@@ -18,7 +18,10 @@ class MedicationScanAccumulator(/* 후보 확정 전에 모을 목표 프레임 
     fun reset() { tracks.clear(); frames = 0 }
 
     // 카메라 OCR 프레임의 후보를 위치와 품목코드로 기존 후보에 합치고 확정 가능 여부를 돌려준다.
-    fun addFrame(observations: List<MedicationObservation>): ScanProgress {
+    fun addFrame(
+        // 한 카메라 프레임에서 인식해 찾은 약 후보와 위치 관측 목록
+        observations: List<MedicationObservation>,
+    ): ScanProgress {
         if (observations.isEmpty()) return progress()
         if (tracks.isNotEmpty()) {
             // 여러 작업이 같이 사용하는 객체나 데이터
@@ -67,7 +70,10 @@ class MedicationScanAccumulator(/* 후보 확정 전에 모을 목표 프레임 
         private var corrected = false
 
         // 프레임에서 찾은 후보가 이 줄의 기존 품목 및 위치와 겹치는지 확인한다.
-        fun overlaps(observation: MedicationObservation): Boolean {
+        fun overlaps(
+            // 기존 추적 줄과 같은 약인지 비교할 현재 프레임의 관측 정보
+            observation: MedicationObservation,
+        ): Boolean {
             // 한 제품명 줄에서 관측했거나 최종 선택에 보여 줄 후보 묶음.
             val group = observation.group
             if (group.candidates.none { it.itemSeq in medicines }) return false
@@ -82,7 +88,10 @@ class MedicationScanAccumulator(/* 후보 확정 전에 모을 목표 프레임 
         }
 
         // 여러 줄이 같은 후보를 포함할 때 제품 일치 정도와 위치 차이로 우선순위를 정한다.
-        fun score(observation: MedicationObservation): Float {
+        fun score(
+            // 이 추적 줄과의 결합 우선순위를 계산할 현재 프레임의 관측 정보
+            observation: MedicationObservation,
+        ): Float {
             // 두 문자 경계 또는 매칭 범위가 겹친 정도
             val overlap = observation.group.candidates.count { it.itemSeq in medicines }.toFloat()
             return overlap - if (bounds != null && observation.bounds != null)
@@ -90,7 +99,10 @@ class MedicationScanAccumulator(/* 후보 확정 전에 모을 목표 프레임 
         }
 
         // 같은 프레임에서 반복 검출된 제품에 중복 표를 주지 않고 각 후보의 일치 증거를 누적한다.
-        fun observe(evidence: List<MedicationObservation>) {
+        fun observe(
+            // 현재 프레임에서 이 추적 줄에 연결된 약 후보 관측 목록
+            evidence: List<MedicationObservation>,
+        ) {
             seen++
             evidence.flatMap { it.group.candidates }.map { it.itemSeq }.toSet().forEach { id -> votes[id] = (votes[id] ?: 0) + 1 }
             evidence.filter { it.group.exact && !it.group.formCorrected }.map { it.group.candidates.single().itemSeq }.toSet()

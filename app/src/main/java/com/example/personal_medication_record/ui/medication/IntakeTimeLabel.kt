@@ -8,7 +8,14 @@ import java.util.Locale
 
 /** 예정일과 실제 복용일이 다르면 날짜도 표시해 늦게 기록한 시각을 구분한다. */
 // 홈과 최근 기록에 실제 복용 완료 시각을 표시할 문자열을 만든다.
-internal fun intakeTimeLabel(context: Context, takenAt: Long?, scheduledDate: String): String? {
+internal fun intakeTimeLabel(
+    // 시각·날짜 포맷 문자열 리소스를 조회할 안드로이드 컨텍스트
+    context: Context,
+    // 실제 복용을 완료한 UTC 밀리초 타임스탬프(미복용이면 null)
+    takenAt: Long?,
+    // 예정 복용 날짜 문자열(yyyy-MM-dd)
+    scheduledDate: String,
+): String? {
     // 홈과 기록에서 현지 시간으로 변환할 실제 복용 완료 시각.
     val instant = takenAt?.let(::Date) ?: return null
     // 실제 날짜

@@ -48,7 +48,10 @@ class MedicationFrameAnalyzer(
     private var awaitingNotified = false
 
     // CameraX가 전달한 프레임을 가이드 기준으로 검사한다. 흔들림과 처리 간격을 확인한 뒤 사용할 이미지의 소유권을 OCR에 넘긴다.
-    override fun analyze(image: ImageProxy) {
+    override fun analyze(
+        // CameraX가 전달한 실시간 카메라 프레임 프록시
+        image: ImageProxy,
+    ) {
         // 프레임 간격과 정지 시간을 비교할 단조 증가 시각.
         val now = nowMillis()
         if (disposed.get() || !canAnalyze()) {
@@ -127,13 +130,28 @@ class MedicationFrameAnalyzer(
     override fun close() { disposed.set(true) }
 
     // 분석 프레임에서 미리보기의 가이드에 대응하는 영역만 잘라낸다.
-    private fun cropFrame(image: ImageProxy, viewWidth: Int, viewHeight: Int): BitmapMedicationImage? {
+    private fun cropFrame(
+        // 가이드 영역을 잘라낼 CameraX 원본 프레임
+        image: ImageProxy,
+        // 카메라 미리보기 뷰의 너비(px)
+        viewWidth: Int,
+        // 카메라 미리보기 뷰의 높이(px)
+        viewHeight: Int,
+    ): BitmapMedicationImage? {
         // 한 프레임 크롭 과정에서 생성한 임시 비트맵 목록. 반환할 이미지 외에는 해제한다.
         val bitmaps = mutableListOf<Bitmap>()
         // 크롭 중 새로 만든 중간 비트맵을 기록해 함수 종료 시 정리할 수 있게 한다.
-        fun keep(bitmap: Bitmap): Bitmap = bitmap.also { bitmaps += it }
+        fun keep(
+            // 종료 시 일괄 해제 목록에 등록할 중간 비트맵
+            bitmap: Bitmap,
+        ): Bitmap = bitmap.also { bitmaps += it }
         // 다음 단계 비트맵과 다른 이전 중간 비트맵을 즉시 해제해 피크 메모리를 줄인다.
-        fun releaseIfReplaced(previous: Bitmap, current: Bitmap) {
+        fun releaseIfReplaced(
+            // 교체 대상이 되는 이전 단계 비트맵
+            previous: Bitmap,
+            // 새로 생성된 다음 단계 비트맵
+            current: Bitmap,
+        ) {
             if (previous !== current) {
                 bitmaps.removeAll { it === previous }
                 if (!previous.isRecycled) previous.recycle()
@@ -204,7 +222,10 @@ internal class BitmapMedicationImage(
         return InputImage.fromBitmap(input.bitmap, 0)
     }
     // ML Kit가 반환한 좌표를 전처리 전의 가이드 이미지 기준으로 변환한다.
-    override fun mapToSource(document: RecognizedDocument): RecognizedDocument = prepared?.mapToSource(document) ?: document
+    override fun mapToSource(
+        // 원본 가이드 좌표계로 역변환할 OCR 인식 문서
+        document: RecognizedDocument,
+    ): RecognizedDocument = prepared?.mapToSource(document) ?: document
     // 정지 판정에 사용할 작은 밝기 표본을 프레임에서 읽는다.
     fun luminanceSample(): IntArray {
         // 정지 비교에 사용할 축소 비트맵.

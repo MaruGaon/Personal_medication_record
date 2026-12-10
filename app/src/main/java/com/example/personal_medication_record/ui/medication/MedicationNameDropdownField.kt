@@ -40,11 +40,17 @@ import com.example.personal_medication_record.domain.catalog.CatalogMedication
 // 약 이름 입력란 아래에 자동완성 후보를 인라인으로 붙이고 포커스와 후보 선택 이벤트를 전달한다.
 @Composable
 internal fun MedicationNameDropdownField(
+    // 입력란 ID와 현재 약 이름 문자열을 담은 개별 약 입력 상태
     input: MedicationNameInput,
+    // 사용자가 약 이름을 입력·수정할 때 새 문자열을 전달하는 콜백
     onNameChanged: (String) -> Unit,
+    // 약 이름 입력란의 포커스 변경 여부(true=포커스 획득)를 알리는 콜백
     onFieldFocusChanged: (Boolean) -> Unit = {},
+    // 입력란 탭 또는 포커스 시 스크롤 상단 정렬에 사용할 레이아웃 좌표를 전달하는 콜백
     onFieldTap: (LayoutCoordinates) -> Unit = {},
+    // 입력란 아래 인라인 목록에 표시할 자동완성 조회 상태(없으면 null)
     suggestions: MedicationNameSuggestionsState? = null,
+    // 자동완성 목록에서 항목을 눌렀을 때 선택한 약품 정보를 전달하는 콜백
     onNameSelected: (CatalogMedication) -> Unit = { onNameChanged(it.name) },
 ) {
     // 현재 약 이름 입력란 아래에 후보 목록을 표시하는 상태.
@@ -93,9 +99,13 @@ internal fun MedicationNameDropdownField(
 // 약 입력과 이름 검색 팝업에서 공유하는 후보 목록을 그린다. 표시 상한과 로딩·실패·빈 상태를 적용한다.
 @Composable
 internal fun MedicationNameSuggestionList(
+    // 자동완성 목록과 옵션 테스트 태그를 구분하기 위한 입력란 ID
     fieldId: Int,
+    // 로딩·실패·후보 목록을 담은 자동완성 조회 상태(null이면 로딩 중으로 표시)
     suggestions: MedicationNameSuggestionsState?,
+    // 목록에 표시할 최대 후보 개수
     limit: Int = 3,
+    // 후보 항목을 눌렀을 때 선택한 약품 정보를 전달하는 콜백
     onSelected: (CatalogMedication) -> Unit,
 ) {
     Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
@@ -130,7 +140,10 @@ internal fun MedicationNameSuggestionList(
 
 // 자동완성 후보를 보여 줄 수 없을 때 목록 안에 상태 문구를 표시한다.
 @Composable
-private fun SuggestionMessage(message: String) {
+private fun SuggestionMessage(
+    // 자동완성 목록 영역에 표시할 상태 안내 문구(검색 중·오류·결과 없음)
+    message: String,
+) {
     Text(message, modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
         fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

@@ -63,7 +63,16 @@ class MedicationScheduleWorker(context: Context, parameters: WorkerParameters) :
         private const val CompletionTappedDate = "completion_tapped_date"
 
         // 방송 처리를 마치기 전에 회차별 완료 재시도 요청이 WorkManager에 저장되도록 기다린다.
-        internal suspend fun enqueueReminderCompletion(context: Context, recordId: Long, tappedAt: Long, tappedDate: String) {
+        internal suspend fun enqueueReminderCompletion(
+            // WorkManager 인스턴스를 조회할 컨텍스트
+            context: Context,
+            // 알림에서 복용 완료로 처리할 회차 ID
+            recordId: Long,
+            // 사용자가 알림 완료 버튼을 누른 시각(ms)
+            tappedAt: Long,
+            // 사용자가 알림 완료 버튼을 누른 현지 날짜(yyyy-MM-dd)
+            tappedDate: String,
+        ) {
             // 재실행에 필요한 원래 탭 정보를 작업과 함께 보관한다.
             val request = OneTimeWorkRequestBuilder<MedicationScheduleWorker>()
                 .setInputData(workDataOf(
@@ -78,7 +87,9 @@ class MedicationScheduleWorker(context: Context, parameters: WorkerParameters) :
 
         // 수신기나 스케줄러에서 갱신에 실패하면 고유 작업으로 현재 예약을 복구한다.
         internal fun enqueueRecovery(
+            // WorkManager 인스턴스를 조회할 컨텍스트
             context: Context,
+            // 재부팅 복구 시 알림을 다시 표시할지 여부
             restoreNotifications: Boolean = false,
         ) {
             // WorkManager에 등록할 복구 또는 정기 일정 작업 사양.
@@ -97,7 +108,10 @@ class MedicationScheduleWorker(context: Context, parameters: WorkerParameters) :
         }
 
         // 앱 초기화에서 호출한다. 다음 현지 자정을 첫 실행 기준으로 잡고 하루 간격의 보충 작업을 등록한다.
-        fun enqueue(context: Context) {
+        fun enqueue(
+            // WorkManager 인스턴스를 조회할 컨텍스트
+            context: Context,
+        ) {
             // 정기 작업의 첫 실행 기준인 다음 자정을 계산할 현재 시각.
             val now = System.currentTimeMillis()
             // 첫 정기 일정 보충 작업을 시작할 다음 날 0시의 시각(ms)

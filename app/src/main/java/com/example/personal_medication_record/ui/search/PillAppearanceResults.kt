@@ -62,8 +62,11 @@ import java.util.UUID
 // 낱알 특징 조건으로 조회한 페이지와 상세 검색 확인 팝업을 표시한다. 상세를 열어도 목록의 상태를 유지한다.
 @Composable
 internal fun PillAppearanceResults(
+    // 낱알 DB 조회에 적용할 식별문자·색상·모양·제형 등 검색 조건
     filters: PillAppearanceFilters,
+    // 뒤로가기 버튼이나 시스템 뒤로가기로 검색 조건 화면으로 돌아가는 콜백
     onBack: () -> Unit,
+    // 화면 루트 레이아웃에 적용할 Modifier
     modifier: Modifier = Modifier,
 ) {
     // 현재 열어 본 검색 결과 페이지 번호
@@ -200,11 +203,17 @@ private val TableWidth = PhotoWidth + ProductWidth + CompanyWidth + ImprintWidth
 // 낱알 검색의 사진·제품명·회사명·식별표시·색·제형·크기를 스크롤 가능한 표로 그린다.
 @Composable
 private fun PillResultsTable(
+    // 현재 페이지에 표로 표시할 낱알 검색 일치 결과 목록
     matches: List<PillAppearanceMatch>,
+    // 낱알 사진과 식별 마크 URL을 Bitmap으로 비동기 로드하는 함수
     loadPhoto: suspend (String) -> Bitmap?,
+    // 표 전체의 가로 스크롤 상태
     horizontalScroll: ScrollState,
+    // 결과 행 목록 LazyColumn의 세로 스크롤 상태
     verticalScroll: LazyListState,
+    // 결과 행을 길게 눌렀을 때 상세 검색 확인 팝업을 띄울 낱알 항목을 전달하는 콜백
     onLongPress: (PillAppearanceMatch) -> Unit,
+    // 표 컨테이너 레이아웃을 지정하는 Modifier
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.horizontalScroll(horizontalScroll).width(TableWidth)) {
@@ -289,9 +298,13 @@ private fun PillResultsTable(
 // 특징 검색 결과의 공용 표 셀에 열 너비와 정렬을 적용한다.
 @Composable
 private fun PillTableText(
+    // 셀에 표시할 문자열(null이거나 비어 있으면 빈 값 기호 표시)
     text: String?,
+    // 이 열에 고정 적용할 가로 너비(dp)
     width: Dp,
+    // 표 헤더 셀인지 여부(true이면 굵은 제목 스타일 적용)
     heading: Boolean = false,
+    // 셀 내부 텍스트의 가로 정렬 방식
     textAlign: TextAlign = TextAlign.Center,
 ) {
     Text(
@@ -306,9 +319,13 @@ private fun PillTableText(
 // 낱알의 앞면 또는 뒷면 식별문자와 마크 이미지를 표시한다.
 @Composable
 private fun ImprintCell(
+    // 낱알의 해당 면에 새겨진 식별문자(없으면 null)
     imprint: String?,
+    // 낱알의 해당 면에 새겨진 마크 이미지 URL(없으면 null)
     markUrl: String?,
+    // 접근성 설명에 포함할 면 구분 문구(앞면 또는 뒷면)
     side: String,
+    // 마크 이미지 URL을 Bitmap으로 비동기 로드하는 함수
     loadPhoto: suspend (String) -> Bitmap?,
 ) {
     Column(Modifier.width(ImprintWidth), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -324,10 +341,15 @@ private fun ImprintCell(
 // 특징 검색 표의 사진과 식별 마크를 캐시 로더에서 받아 표시한다.
 @Composable
 private fun PillTablePhoto(
+    // 표시할 낱알 사진 또는 마크 이미지 URL
     url: String?,
+    // 이미지 URL을 Bitmap으로 비동기 로드하는 함수
     loadPhoto: suspend (String) -> Bitmap?,
+    // 이미지 접근성용 콘텐츠 설명 문자열
     description: String,
+    // 이미지 크기 등 레이아웃을 지정하는 Modifier
     modifier: Modifier,
+    // 이미지가 없거나 로딩 중일 때 빈 자리 표시자 박스를 그릴지 여부
     showPlaceholder: Boolean = false,
 ) {
     // 표의 낱알 이미지 셀에서 검증 후 로더에 넘길 URL.

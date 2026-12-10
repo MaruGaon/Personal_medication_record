@@ -40,7 +40,14 @@ data class MedicationRegistration(
         const val MAX_INTAKE_COUNT = 3_000
 
         // 양식과 저장 계층에서 같은 회차 상한을 적용한다. 반복 기간은 52주와 하루로 구성된다.
-        fun plannedIntakeUpperBound(supplyDays: Int, weekdayCount: Int, timeCount: Int): Int {
+        fun plannedIntakeUpperBound(
+            // 설정한 복용 일수(0이면 반복 복용 기준 365일 적용)
+            supplyDays: Int,
+            // 일주일 중 복용하기로 선택한 요일 수(1~7)
+            weekdayCount: Int,
+            // 하루에 복용하기로 설정한 복약 시각 개수
+            timeCount: Int,
+        ): Int {
             val days = if (supplyDays == ONGOING_SUPPLY_DAYS) {
                 (ONGOING_WINDOW_DAYS / 7) * weekdayCount + minOf(ONGOING_WINDOW_DAYS % 7, weekdayCount)
             } else {

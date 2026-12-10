@@ -61,7 +61,10 @@ class DrugCatalogRepository @Inject constructor(
     }
 
     // OCR 텍스트를 약품 사전과 대조해 일치한 제품 정보를 반환한다.
-    override suspend fun find(text: String): CatalogMatch {
+    override suspend fun find(
+        // 약품 사전과 대조할 OCR 인식 전체 텍스트
+        text: String,
+    ): CatalogMatch {
         if (text.isBlank()) return CatalogMatch()
         // 정규화한 약 이름을 사전과 비교하는 매처
         val matcher = matcher()
@@ -73,7 +76,12 @@ class DrugCatalogRepository @Inject constructor(
     }
 
     // 약 추가와 이름 검색 화면에서 입력 중인 이름의 자동완성 후보를 조회한다.
-    override suspend fun suggestions(query: String, limit: Int): List<CatalogMedication> {
+    override suspend fun suggestions(
+        // 사용자가 입력 중인 약 이름 검색어
+        query: String,
+        // 반환할 자동완성 후보 최대 개수
+        limit: Int,
+    ): List<CatalogMedication> {
         if (query.isBlank()) return emptyList()
         // 정규화한 약 이름을 사전과 비교하는 매처
         val matcher = matcher()
@@ -85,7 +93,10 @@ class DrugCatalogRepository @Inject constructor(
     }
 
     // 복약 상세 등에서 구성약 이름이 약품 사전에 정확히 일치하는지 조회한다.
-    override suspend fun exactMatches(query: String): List<CatalogMedication> {
+    override suspend fun exactMatches(
+        // 정확 일치 여부를 조회할 약 이름
+        query: String,
+    ): List<CatalogMedication> {
         if (query.isBlank()) return emptyList()
         val matcher = matcher()
         return withContext(Dispatchers.Default) {
@@ -95,7 +106,10 @@ class DrugCatalogRepository @Inject constructor(
     }
 
     // OCR로 읽은 제품명에 대해 한 이름 그룹의 정확 일치 또는 유사 후보를 반환한다.
-    override suspend fun candidates(text: String): List<MedicationCandidateGroup> {
+    override suspend fun candidates(
+        // 후보 그룹을 추출할 OCR 인식 텍스트
+        text: String,
+    ): List<MedicationCandidateGroup> {
         // 카탈로그 후보 검색에 사용할 OCR 약 이름 줄.
         val lines = OcrDrugNameFilter.eligibleLines(text)
         if (lines.isEmpty()) return emptyList()
@@ -172,7 +186,10 @@ class DrugCatalogRepository @Inject constructor(
     private suspend fun databaseFile(): File = catalogSource().file
 
     // 낱알 특징 검색에서 결과의 품목코드로 주성분 텍스트를 한 번에 조회한다.
-    internal suspend fun mainIngredients(itemSeqs: List<String>): Map<String, String> {
+    internal suspend fun mainIngredients(
+        // 주성분을 조회할 의약품 품목기준코드(ITEM_SEQ) 목록
+        itemSeqs: List<String>,
+    ): Map<String, String> {
         if (itemSeqs.isEmpty()) return emptyMap()
         return withContext(Dispatchers.IO) {
             openDatabase(databaseFile()).use { db ->
@@ -309,7 +326,12 @@ class DrugCatalogRepository @Inject constructor(
     }
 
     // 새 카탈로그 복사본 외에 이전 버전이나 다른 해시로 생성된 카탈로그 DB 및 저널 파일들을 정리한다.
-    private fun cleanObsoleteCatalogDatabases(folder: File, currentFileName: String) {
+    private fun cleanObsoleteCatalogDatabases(
+        // 이전 카탈로그 파일들을 정리할 databases 디렉터리
+        folder: File,
+        // 삭제 대상에서 제외할 현재 활성 카탈로그 파일 이름
+        currentFileName: String,
+    ) {
         try {
             val obsoleteFiles = folder.listFiles { candidate ->
                 candidate.isFile && candidate.name.startsWith("drug_catalog_") &&
@@ -324,7 +346,10 @@ class DrugCatalogRepository @Inject constructor(
     }
 
     // 약품 이름과 성분 조회에서 카탈로그 파일을 읽기 전용으로 연다.
-    private fun openDatabase(file: File): SQLiteDatabase = SQLiteDatabase.openDatabase(file.path, null,
+    private fun openDatabase(
+        // 읽기 전용으로 열 카탈로그 SQLite 파일
+        file: File,
+    ): SQLiteDatabase = SQLiteDatabase.openDatabase(file.path, null,
         SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS)
 
     // OCR 및 자동완성 인덱스를 새로 구성할 때 SQLite에서 품목코드와 약 이름을 읽는다.

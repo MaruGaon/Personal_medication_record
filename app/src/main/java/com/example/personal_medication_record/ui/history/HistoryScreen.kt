@@ -41,11 +41,17 @@ import com.example.personal_medication_record.R
 // 기록 탭에 캘린더, 월간 현황, 약 목록과 최근 기록을 순서대로 표시한다.
 @Composable
 fun HistoryScreen(
+    // 선택 월의 일별 집계, 약 목록, 최근 복용 기록과 로딩·오류 상태
     uiState: HistoryUiState,
+    // 캘린더에서 이전/다음 달 버튼으로 표시 월을 변경할 때 호출하는 콜백
     onMonthChanged: (HistoryMonth) -> Unit,
+    // 외부(Scaffold 패딩 등)에서 전달하는 레이아웃 Modifier
     modifier: Modifier = Modifier,
+    // 월별 기록·약 목록·최근 기록 조회 실패 시 재조회를 요청하는 콜백
     onRetry: () -> Unit = {},
+    // 최근 복용 목록에서 특정 기록을 탭했을 때 홈의 해당 약 카드로 이동하기 위해 전달하는 콜백
     onRecordSelected: (HistoryIntakeItem) -> Unit = {},
+    // 캘린더에서 일정이 있는 날짜를 탭했을 때 날짜 키(yyyy-MM-dd)를 전달하는 콜백
     onDateSelected: ((String) -> Unit)? = null,
 ) {
     Column(
@@ -82,7 +88,10 @@ fun HistoryScreen(
 
 // 기록 화면의 제목·설명·약 일러스트를 그린다.
 @Composable
-private fun HistoryHeader(month: HistoryMonth) {
+private fun HistoryHeader(
+    // 이번 달 또는 지정 연월 안내 문구를 결정할 현재 표시 연월
+    month: HistoryMonth,
+) {
     Box(Modifier.fillMaxWidth().heightIn(min = 124.dp)) {
         Box(Modifier.align(Alignment.TopEnd).size(128.dp).background(
             Brush.radialGradient(listOf(Color(0xFFD7EEFF), Color(0x00D7EEFF))), CircleShape))

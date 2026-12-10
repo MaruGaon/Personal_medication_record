@@ -24,7 +24,12 @@ class MedicationReminderReceiver : BroadcastReceiver() {
     @Inject lateinit var repository: MedicationRepository
 
     // AlarmManager·재부팅·시간 변경·알림 버튼 이벤트를 받는다. 복용 완료 요청은 Room에 먼저 반영한 뒤 시스템 예약을 다시 계산한다.
-    override fun onReceive(context: Context, intent: Intent) {
+    override fun onReceive(
+        // 브로드캐스트를 전달받은 컨텍스트
+        context: Context,
+        // 수신된 알람·재부팅·알림 완료 액션이 담긴 인텐트
+        intent: Intent,
+    ) {
         // 수신한 인텐트의 동작 이름. 복용 완료, 일반 예약 갱신, 재부팅 등을 구분한다.
         val action = intent.action ?: return
         // DB에 저장된 복약 회차의 고유 ID

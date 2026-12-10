@@ -27,9 +27,15 @@ import kotlin.math.hypot
 /** UI와 인식 엔진을 분리하여 촬영/정리 흐름을 실제 OCR 없이도 검증할 수 있다. */
 fun interface MedicationTextRecognizer {
     // OCR 엔진이 이미지에서 인식한 문자열을 반환하는 기본 계약이다.
-    suspend fun recognize(image: InputImage): String
+    suspend fun recognize(
+        // 텍스트를 인식할 ML Kit 입력 이미지
+        image: InputImage,
+    ): String
     // 카메라와 갤러리 OCR에서 줄 단위 문서를 얻는다. 위치를 지원하지 않는 구현은 문자열로 문서를 만든다.
-    suspend fun recognizeDocument(image: InputImage): RecognizedDocument = RecognizedDocument.fromText(recognize(image))
+    suspend fun recognizeDocument(
+        // 줄 단위 문서와 좌표를 인식할 ML Kit 입력 이미지
+        image: InputImage,
+    ): RecognizedDocument = RecognizedDocument.fromText(recognize(image))
     // 스캔 시작 시 OCR 엔진의 첫 작업 지연을 줄이기 위해 준비한다.
     suspend fun prepare() {}
     // 스캔 종료 시 인식기 자원을 정리하는 계약이다.
@@ -42,7 +48,10 @@ interface CapturedMedicationImage : AutoCloseable {
     fun inputImage(): InputImage
     /** 크롭/기울기 보정 후 인식 좌표를 원래 가이드 좌표로 되돌린다. */
     // 전처리 이미지의 OCR 좌표를 원본 이미지 좌표로 돌리는 계약이다.
-    fun mapToSource(document: RecognizedDocument): RecognizedDocument = document
+    fun mapToSource(
+        // 원본 이미지 좌표계로 역변환할 인식 문서
+        document: RecognizedDocument,
+    ): RecognizedDocument = document
 }
 
 class KoreanMedicationTextRecognizer internal constructor(
@@ -92,10 +101,16 @@ class KoreanMedicationTextRecognizer internal constructor(
     }
 
     // OCR 호출자가 원문 문자열만 필요할 때 ML Kit 결과의 텍스트를 반환한다.
-    override suspend fun recognize(image: InputImage): String = process(image).text.trim()
+    override suspend fun recognize(
+        // 원문 문자열을 추출할 ML Kit 입력 이미지
+        image: InputImage,
+    ): String = process(image).text.trim()
 
     // 약 이름 줄 필터와 프레임 누적에 쓰도록 인식한 글자와 줄 위치를 함께 반환한다.
-    override suspend fun recognizeDocument(image: InputImage): RecognizedDocument {
+    override suspend fun recognizeDocument(
+        // 줄 텍스트와 위치 경계를 추출할 ML Kit 입력 이미지
+        image: InputImage,
+    ): RecognizedDocument {
         // 이미지에 OCR을 적용해 반환된 텍스트 인식 결과
         val result = process(image)
         // 글자와 상대 위치가 함께 있는 OCR 줄 목록.
@@ -119,19 +134,32 @@ class KoreanMedicationTextRecognizer internal constructor(
     }
 
     // 문자열 및 문서 인식에서 사용할 작업 슬롯과 ML Kit 클라이언트를 배정한다.
-    private suspend fun process(image: InputImage): Text = withWorker { worker, client ->
+    private suspend fun process(
+        // 작업 슬롯에 배정해 OCR을 실행할 ML Kit 입력 이미지
+        image: InputImage,
+    ): Text = withWorker { worker, client ->
         processOnWorker(worker, client, image)
     }
 
     // ML Kit 작업이 실제로 끝날 때까지 입력 자원을 유지한다. 사용한 작업 슬롯을 준비 완료 상태로 표시한다.
-    private suspend fun processOnWorker(worker: Worker, client: TextRecognizer, image: InputImage): Text {
+    private suspend fun processOnWorker(
+        // 이번 OCR 작업을 수행할 병렬 작업 슬롯
+        worker: Worker,
+        // 슬롯에 할당된 ML Kit 텍스트 인식기 클라이언트
+        client: TextRecognizer,
+        // 인식기에 전달할 ML Kit 입력 이미지
+        image: InputImage,
+    ): Text {
         // 취소만으로 ML Kit Task는 멈추지 않으므로 완료까지 입력과 전용 인식기를 유지한다.
         return withContext(NonCancellable) { client.process(image).await() }
             .also { synchronized(lock) { worker.prepared = true } }
     }
 
     // 병렬 OCR 요청에 비어 있는 인식기를 하나 배정하고 종료 시 슬롯을 돌려준다.
-    private suspend fun <T> withWorker(block: suspend (Worker, TextRecognizer) -> T): T = permits.withPermit {
+    private suspend fun <T> withWorker(
+        // 배정받은 작업 슬롯과 인식기 클라이언트로 실행할 작업 블록
+        block: suspend (Worker, TextRecognizer) -> T,
+    ): T = permits.withPermit {
         // worker는 배정한 OCR 슬롯이고 client는 그 슬롯에서만 사용하는 ML Kit 인식기다.
         val (worker, client) = synchronized(lock) {
             // 인식기 하나와 그 사용 상태를 관리하는 병렬 작업 슬롯.
@@ -160,7 +188,10 @@ class KoreanMedicationTextRecognizer internal constructor(
     }
 
     // OCR 인식기 한 개를 닫고 다음 사용 시 다시 준비할 수 있도록 내부 상태를 초기화한다.
-    private fun closeWorker(worker: Worker) {
+    private fun closeWorker(
+        // 인식기 클라이언트를 닫고 상태를 초기화할 작업 슬롯
+        worker: Worker,
+    ) {
         worker.client?.close()
         worker.client = null
         worker.prepared = false

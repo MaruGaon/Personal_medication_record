@@ -41,13 +41,19 @@ class MedicationRepository @Inject constructor(
     private val reminders: MedicationReminderScheduler,
 ) {
     // AddMedicationViewModel의 저장 요청을 DAO의 등록 트랜잭션에 전달한다. 성공 후 묶음 ID를 반환하고 알림을 다시 계산한다.
-    suspend fun register(registration: MedicationRegistration): Long = writeSchedule {
+    suspend fun register(
+        // 새로 등록할 약 묶음의 이름·기간·요일·시각·구성약 정보
+        registration: MedicationRegistration,
+    ): Long = writeSchedule {
         dao.registerMedication(registration, System.currentTimeMillis())
     }
 
     // EditMedicationViewModel이 선택한 카드의 회차 ID로 편집 양식을 채울 때 호출한다. 취소된 회차와 삭제된 묶음은 오류로 처리한다.
     // 양식에는 회차 생성 당시의 스냅샷 대신 현재 묶음의 요일·시간·구성약을 전달한다.
-    suspend fun getMedicationForEdit(recordId: Long): MedicationEditDetails = withContext(Dispatchers.IO) {
+    suspend fun getMedicationForEdit(
+        // 편집할 약 묶음을 찾기 위한 기준 회차 ID
+        recordId: Long,
+    ): MedicationEditDetails = withContext(Dispatchers.IO) {
         // 사용자가 선택했거나 Room 관계 조회에서 받은 복약 회차 행.
         val record = dao.getIntake(recordId)?.record ?: throw MedicationEditException(R.string.edit_record_missing)
         if (record.cancelledAt != null) throw MedicationEditException(R.string.edit_record_cancelled)
@@ -85,16 +91,31 @@ class MedicationRepository @Inject constructor(
     }
 
     // EditMedicationViewModel의 저장 요청을 DAO에 전달한다. 트랜잭션이 성공하면 변경된 일정으로 알림을 갱신한다.
-    suspend fun updateMedication(recordId: Long, registration: MedicationRegistration) = writeSchedule {
+    suspend fun updateMedication(
+        // 수정할 약 묶음을 식별하는 기준 회차 ID
+        recordId: Long,
+        // 수정 양식에서 제출한 복약 설정과 추가·차감 일수
+        registration: MedicationRegistration,
+    ) = writeSchedule {
         dao.updateMedicationFromRecord(recordId, registration, System.currentTimeMillis())
     }
 
     // 정기 WorkManager 및 복구 작업에서 호출한다. 스케줄러가 미복용 보충과 시스템 알림 재예약을 같은 갱신 흐름에서 처리한다.
-    suspend fun reconcileSchedules(restoreNotifications: Boolean = false) =
+    suspend fun reconcileSchedules(
+        // 재부팅 복구 등에서 시스템 알림을 다시 표시할지 여부
+        restoreNotifications: Boolean = false,
+    ) =
         reminders.refresh(restoreNotifications = restoreNotifications, reconcile = true)
 
     // HomeViewModel이 오늘 카드의 복용 버튼을 누른 시각과 상태를 저장할 때 호출한다. DB 반영 후 알림을 갱신한다.
-    suspend fun setTaken(recordId: Long, taken: Boolean, changedAt: Long = System.currentTimeMillis()) {
+    suspend fun setTaken(
+        // 복용 상태를 변경할 회차 ID
+        recordId: Long,
+        // 복용 완료로 표시할지 여부 (false면 미복용으로 되돌림)
+        taken: Boolean,
+        // 복용 상태를 변경한 시각(ms)
+        changedAt: Long = System.currentTimeMillis(),
+    ) {
         writeSchedule {
             dao.setTakenAndReconcile(recordId, taken, changedAt)
         }
@@ -104,15 +125,24 @@ class MedicationRepository @Inject constructor(
     }
 
     // HomeViewModel의 삭제 확인 이후 호출한다. 회차를 기준으로 묶음을 보관 처리하고 취소된 일정의 알림을 제거한다.
-    suspend fun archiveMedication(recordId: Long, deletedAt: Long) = writeSchedule {
+    suspend fun archiveMedication(
+        // 보관 처리할 약 묶음의 기준 회차 ID
+        recordId: Long,
+        // 삭제(보관) 요청이 확정된 시각(ms)
+        deletedAt: Long,
+    ) = writeSchedule {
         dao.archiveMedicationFromRecord(recordId, deletedAt)
     }
 
     // 알림의 실제 탭 시각을 저장한다. 필요한 경우 시스템 알림·알람·아이콘 갱신이 끝날 때까지 기다린다.
     internal suspend fun completeFromReminder(
+        // 알림에서 완료 처리할 회차 ID
         recordId: Long,
+        // 사용자가 알림 완료 버튼을 누른 시각(ms)
         tappedAt: Long,
+        // 사용자가 알림 완료 버튼을 누른 현지 날짜(yyyy-MM-dd)
         tappedDate: String,
+        // DB 반영 후 시스템 알림·알람·아이콘을 즉시 동기 갱신할지 여부
         requestRefresh: Boolean = false,
     ) = withContext(Dispatchers.IO) {
         reminders.withScheduleLock {
@@ -129,7 +159,10 @@ class MedicationRepository @Inject constructor(
     }
 
     // DB를 변경하는 동안 알림 표시와 아이콘 전환을 기다리게 하고, 변경 결과를 다시 읽도록 요청한다.
-    private suspend fun <T> writeSchedule(change: suspend () -> T): T = withContext(Dispatchers.IO) {
+    private suspend fun <T> writeSchedule(
+        // 스케줄 락 안에서 실행할 DB 쓰기 작업
+        change: suspend () -> T,
+    ): T = withContext(Dispatchers.IO) {
         reminders.withScheduleLock {
             try {
                 change()
@@ -150,15 +183,30 @@ class MedicationRepository @Inject constructor(
     }
 
     // 홈 상세 팝업에 표시할 시작과 남은 기간을 읽는다.
-    suspend fun getScheduleOverview(recordId: Long, today: String): MedicationScheduleOverview? =
+    suspend fun getScheduleOverview(
+        // 상세 정보를 조회할 회차 ID
+        recordId: Long,
+        // 남은 예정일 계산 기준이 되는 오늘 날짜(yyyy-MM-dd)
+        today: String,
+    ): MedicationScheduleOverview? =
         withContext(Dispatchers.IO) { dao.getScheduleOverview(recordId, today) }
 
     // 홈 카드의 남은 일수 표시에 사용할 활성 약 묶음별 기준일 이후 남은 복용 일수를 관찰한다.
-    fun observeActiveGroupRemainingPeriods(fromDate: String): Flow<List<GroupRemainingPeriod>> =
+    fun observeActiveGroupRemainingPeriods(
+        // 남은 복용 예정일을 집계할 시작 기준 날짜(yyyy-MM-dd)
+        fromDate: String,
+    ): Flow<List<GroupRemainingPeriod>> =
         dao.observeActiveGroupRemainingPeriods(fromDate).distinctUntilChanged().flowOn(Dispatchers.IO)
 
     // HistoryViewModel의 월 변경·날짜 갱신에서 호출한다. 월 시작일 이상, 다음 달 시작일 미만 범위에서 기준일 이하 날짜의 예정·완료 회차 수를 관찰한다.
-    fun observeMonthlyIntakeSummaries(year: Int, month: Int, asOfDate: String): Flow<List<DailyIntakeSummary>> {
+    fun observeMonthlyIntakeSummaries(
+        // 조회할 연도
+        year: Int,
+        // 조회할 월(1..12)
+        month: Int,
+        // 집계 상한이 되는 기준 날짜(yyyy-MM-dd)
+        asOfDate: String,
+    ): Flow<List<DailyIntakeSummary>> {
         // from은 선택 월 첫날이며 until은 월별 집계에서 제외할 배타적 종료일이다.
         val (from, until) = monthDateRange(year, month)
         return dao.observeDailyCalendarCounts(from, until, asOfDate)
@@ -171,11 +219,19 @@ class MedicationRepository @Inject constructor(
         dao.observeRecentIntakes(limit = 5).map(::toOccurrences).flowOn(Dispatchers.IO)
 
     // 선택한 달에 상관없이 현재 복용 중인 약과 과거 복용 약을 관찰한다.
-    fun observeMedicationNames(today: String): Flow<List<MedicationNameHistory>> =
+    fun observeMedicationNames(
+        // 현재 복용 중 여부를 판단할 기준 날짜(yyyy-MM-dd)
+        today: String,
+    ): Flow<List<MedicationNameHistory>> =
         dao.observeMedicationNames(today).distinctUntilChanged().flowOn(Dispatchers.IO)
 
     // HomeViewModel이 날짜 전후의 약 목록 캐시를 구독할 때 호출한다. 날짜 키를 검증하고 미복용을 보충한 뒤 Room 범위 Flow를 연결한다.
-    fun observeHomeMedicationsInRange(fromDate: String, toDateExclusive: String): Flow<List<MedicationOccurrence>> = flow {
+    fun observeHomeMedicationsInRange(
+        // 조회 범위 시작 날짜(포함, yyyy-MM-dd)
+        fromDate: String,
+        // 조회 범위 종료 날짜(미포함, yyyy-MM-dd)
+        toDateExclusive: String,
+    ): Flow<List<MedicationOccurrence>> = flow {
         // 날짜와 시각을 문자열로 변환하거나 해석하는 포맷터
         val format = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply { isLenient = false }
         listOf(fromDate, toDateExclusive).forEach { date ->
@@ -189,7 +245,10 @@ class MedicationRepository @Inject constructor(
     }.flowOn(Dispatchers.IO)
 
     // 홈과 기록 화면이 공통으로 사용하는 도메인 모델을 만든다. 표시 이름과 복용량은 회차와 구성약에 저장된 스냅샷에서 읽는다.
-    private fun toOccurrences(records: List<IntakeRecordWithItems>): List<MedicationOccurrence> = records.map { source ->
+    private fun toOccurrences(
+        // 도메인 모델로 변환할 회차 및 구성약 스냅샷 목록
+        records: List<IntakeRecordWithItems>,
+    ): List<MedicationOccurrence> = records.map { source ->
         // 사용자가 선택했거나 Room 관계 조회에서 받은 복약 회차 행.
         val record = source.record
         MedicationOccurrence(record.groupId, record.id, record.scheduledDate, record.scheduledTime,
@@ -200,7 +259,12 @@ class MedicationRepository @Inject constructor(
 }
 
 // 월별 집계에서 사용할 시작일과 배타적 종료일을 만든다. 연말에는 다음 해 1월을 상한으로 사용한다.
-private fun monthDateRange(year: Int, month: Int): Pair<String, String> {
+private fun monthDateRange(
+    // 조회할 연도(1..9999)
+    year: Int,
+    // 조회할 월(1..12)
+    month: Int,
+): Pair<String, String> {
     require(year in 1..9999 && month in 1..12)
     // 선택 월의 첫 날짜. Room 월별 집계의 포함 범위 시작이다.
     val from = String.format(Locale.ROOT, "%04d-%02d-01", year, month)

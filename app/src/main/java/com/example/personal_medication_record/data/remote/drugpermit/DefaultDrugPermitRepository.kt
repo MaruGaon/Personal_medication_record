@@ -24,12 +24,20 @@ class DefaultDrugPermitRepository @Inject constructor(
 ) : DrugPermitRepository {
     // 최근 조회한 품목 상세정보를 품목기준코드별로 보관하는 LRU 메모리 캐시
     private val selectedCache = object : LinkedHashMap<String, DrugPermitDetail>(MAX_SELECTED_CACHE_SIZE, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, DrugPermitDetail>?): Boolean =
+        override fun removeEldestEntry(
+            // 캐시 용량 초과 시 제거 여부를 판단할 가장 오래된 항목
+            eldest: MutableMap.MutableEntry<String, DrugPermitDetail>?,
+        ): Boolean =
             size > MAX_SELECTED_CACHE_SIZE
     }
 
     // 자동완성·낱알 검색·복약 상세에서 선택한 제품을 품목코드 단건 조회(우선)와 캐시로 빠르게 연다.
-    override suspend fun findSelected(itemName: String, itemSeq: String): ApiResult<DrugPermitPage> {
+    override suspend fun findSelected(
+        // 폴백 이름 검색과 결과 페이지 표시용으로 전달하는 제품명
+        itemName: String,
+        // 단건 조회 및 캐시 키로 사용할 의약품 품목기준코드
+        itemSeq: String,
+    ): ApiResult<DrugPermitPage> {
         val seq = itemSeq.trim()
         val query = itemName.trim()
         if (seq.isEmpty()) return ApiResult.Failure(ApiFailureReason.INVALID_REQUEST)
@@ -86,8 +94,11 @@ class DefaultDrugPermitRepository @Inject constructor(
 
     // 이름으로 허가정보 API를 검색한다. 키와 요청 값을 확인한 뒤 페이징 응답을 도메인 모델로 변환한다.
     override suspend fun searchByName(
+        // 검색할 의약품 제품명
         itemName: String,
+        // 요청할 페이지 번호(1부터 시작)
         pageNo: Int,
+        // 한 페이지에 요청할 결과 항목 수
         numOfRows: Int,
     ): ApiResult<DrugPermitPage> = withContext(Dispatchers.IO) {
         // 제품명 API 호출과 결과 화면에 전달할 공백 제거된 검색어.
@@ -126,15 +137,26 @@ class DefaultDrugPermitRepository @Inject constructor(
         ApiKeyLookup.Failed(ApiResult.Failure(ApiFailureReason.UNEXPECTED))
     }
 
-    private fun cachedDetail(itemSeq: String): DrugPermitDetail? = synchronized(selectedCache) {
+    private fun cachedDetail(
+        // 메모리 캐시에서 조회할 의약품 품목기준코드
+        itemSeq: String,
+    ): DrugPermitDetail? = synchronized(selectedCache) {
         selectedCache[itemSeq]
     }
 
-    private fun cacheDetail(detail: DrugPermitDetail) = synchronized(selectedCache) {
+    private fun cacheDetail(
+        // 품목기준코드별로 메모리 캐시에 저장할 허가 상세정보
+        detail: DrugPermitDetail,
+    ) = synchronized(selectedCache) {
         selectedCache[detail.itemSeq] = detail
     }
 
-    private fun singleItemPage(query: String, item: DrugPermitDetail) = DrugPermitPage(
+    private fun singleItemPage(
+        // 결과 페이지에 기록할 검색어 또는 제품명
+        query: String,
+        // 단건 페이지로 감쌀 의약품 허가 상세정보
+        item: DrugPermitDetail,
+    ) = DrugPermitPage(
         query = query,
         pageNo = 1,
         numOfRows = 1,
@@ -157,8 +179,11 @@ private const val SELECTED_SCAN_ROWS = 20
 
 // 상세 API의 상태 코드와 본문을 검증하고 검색 결과 페이지를 만든다.
 private fun DrugPermitResponseDto.toResult(
+    // 결과 페이지에 포함할 검색어
     query: String,
+    // 응답에 페이지 번호가 없을 때 대체할 요청 페이지 번호
     requestedPage: Int,
+    // 응답에 항목 수가 없을 때 대체할 요청 페이지당 항목 수
     requestedRows: Int,
 ): ApiResult<DrugPermitPage> {
     // 서버 응답의 헤더와 본문을 포함하는 API 응답 묶음

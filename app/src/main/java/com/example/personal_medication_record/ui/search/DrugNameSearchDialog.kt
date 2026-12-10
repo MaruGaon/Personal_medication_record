@@ -48,9 +48,13 @@ private const val SearchFieldId = 0
 // 검색 홈 위에 약 이름 입력을 띄운다. 로컬 자동완성 최대 다섯 건을 표시하고 검색어나 선택 품목코드를 상세 경로로 전달한다.
 @Composable
 internal fun DrugNameSearchDialog(
+    // 약 이름 검색 입력란에 현재 표시할 검색어 문자열
     query: String,
+    // 사용자가 검색어를 입력하거나 수정할 때 새 문자열을 전달하는 콜백
     onQueryChange: (String) -> Unit,
+    // 검색 제출 또는 자동완성 항목 선택 시 (제품명, 선택된 품목기준코드)를 전달하는 콜백
     onSearch: (String, String?) -> Unit,
+    // 팝업 바깥 터치나 뒤로가기로 검색 다이얼로그를 닫을 때 호출하는 콜백
     onDismiss: () -> Unit,
 ) {
     // 현재 입력어와 일치하는 자동완성 후보 및 조회 상태

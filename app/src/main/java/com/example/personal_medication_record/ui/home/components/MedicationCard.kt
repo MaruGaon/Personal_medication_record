@@ -54,11 +54,17 @@ import com.example.personal_medication_record.ui.home.MedicationUiItem
 // 홈에 약 회차 한 개를 표시한다. 탭으로 복용 상태 변경, 길게 눌러 상세, 오른쪽 밀기로 삭제 확인을 연결한다.
 @Composable
 internal fun MedicationCard(
+    // 카드에 표시할 복약 회차 정보(예정 시각, 약 이름, 용량/종류, 남은 일수, 복용 여부 등)
     medication: MedicationUiItem,
+    // 카드를 길게 눌렀을 때 복약 상세 팝업을 여는 콜백
     onLongClick: () -> Unit,
+    // 오른쪽 스와이프 시 삭제 확인 팝업을 여는 콜백(과거 날짜·보관 약이면 null로 스와이프 비활성화)
     onSwipeDelete: (() -> Unit)?,
+    // 카드 외부 레이아웃 및 목록 이동 애니메이션(animateItem 등)을 적용할 Modifier
     modifier: Modifier = Modifier,
+    // 카드를 탭했을 때 복용 완료(true)/미복용(false) 전환을 요청하는 콜백(오늘 활성 약만 전달)
     onTakenChanged: ((Boolean) -> Unit)? = null,
+    // 현재 DB에 복용 상태를 저장 중이라 중복 탭을 막고 '저장 중…'을 표시할지 여부
     isChangingStatus: Boolean = false,
 ) {
     // 상태 색상
@@ -121,12 +127,19 @@ internal fun MedicationCard(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MedicationCardSurface(
+    // 카드 본문에 표시할 복약 회차 정보
     medication: MedicationUiItem,
+    // 복용 완료·미복용 상태에 따른 텍스트 및 아이콘 강조색
     statusColor: Color,
+    // 복용 상태에 따른 아이콘 원형·배지 배경색
     statusBackground: Color,
+    // 카드를 길게 눌렀을 때 복약 상세 팝업을 여는 콜백
     onLongClick: () -> Unit,
+    // 카드를 탭했을 때 변경할 복용 완료 여부를 전달하는 콜백(변경 불가 시 null)
     onTakenChanged: ((Boolean) -> Unit)?,
+    // 복용 상태 저장 중이라 클릭을 비활성화하고 저장 중 문구를 표시할지 여부
     isChangingStatus: Boolean,
+    // 카드 외부 레이아웃을 지정하는 Modifier
     modifier: Modifier = Modifier,
 ) {
         Surface(
@@ -218,7 +231,12 @@ private fun MedicationCardSurface(
 // 홈 목록 마지막에서 약 등록 화면을 여는 추가 버튼을 그린다.
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun AddMedicationButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun AddMedicationButton(
+    // '약 추가하기' 버튼을 눌렀을 때 약 등록 화면을 여는 콜백
+    onClick: () -> Unit,
+    // 버튼 외부 레이아웃을 지정하는 Modifier
+    modifier: Modifier = Modifier,
+) {
     Column(
         modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
             .background(Color.White)

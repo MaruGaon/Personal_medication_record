@@ -46,7 +46,12 @@ class PillAppearanceRepository @Inject constructor(
     private val copyLock = Mutex()
 
     // 특징 검색 ViewModel이 요청한 조건과 페이지를 로컬 낱알 DB에서 조회한다. 제품의 색과 주성분 등 표에 표시할 값을 반환한다.
-    suspend fun search(filters: PillAppearanceFilters, page: Int): PillAppearancePage =
+    suspend fun search(
+        // 사용자가 선택한 낱알 식별문자·색상·모양·제형·분할선 검색 조건
+        filters: PillAppearanceFilters,
+        // 조회할 페이지 번호(1부터 시작)
+        page: Int,
+    ): PillAppearancePage =
         withContext(Dispatchers.IO) {
             require(page >= 1)
             if (!filters.hasCriteria) return@withContext PillAppearancePage(emptyList(), false)
@@ -56,12 +61,24 @@ class PillAppearanceRepository @Inject constructor(
             // SQL 자리표시자에 순서대로 바인딩하는 검색 값
             val args = mutableListOf<String>()
             // 특징 검색 SQL에 조건과 자리표시자 값을 함께 추가한다.
-            fun add(condition: String, vararg values: String) {
+            fun add(
+                // WHERE 절에 추가할 SQL 조건식
+                condition: String,
+                // 조건식의 자리표시자(?)에 순서대로 바인딩할 인자 값들
+                vararg values: String,
+            ) {
                 conditions += condition
                 args.addAll(values)
             }
             // 앞뒷면 식별문자·제품명·회사명 검색에 정확 또는 부분 일치 조건을 추가한다.
-            fun matchText(column: String, input: String, exact: Boolean = false) {
+            fun matchText(
+                // 비교할 DB 테이블 컬럼 이름
+                column: String,
+                // 사용자가 입력한 텍스트 검색어
+                input: String,
+                // 정확 일치로 비교할지 여부 (false면 부분 일치)
+                exact: Boolean = false,
+            ) {
                 // 공백을 정리하고 비어 있지 않은 검색 입력값
                 val value = input.trim().takeIf { it.isNotEmpty() } ?: return
                 if (exact) add("TRIM($column) = ? COLLATE NOCASE", value)
@@ -184,7 +201,12 @@ class PillAppearanceRepository @Inject constructor(
     }
 
     // 새 낱알 식별 복사본 외에 이전 앱 버전(updatedAt)으로 생성된 캐시 DB 및 보조 파일들을 정리한다.
-    private fun cleanObsoleteIdentificationDatabases(cacheDir: File, currentFileName: String) {
+    private fun cleanObsoleteIdentificationDatabases(
+        // 이전 낱알 DB 캐시 파일들을 정리할 캐시 디렉터리
+        cacheDir: File,
+        // 삭제 대상에서 제외할 현재 활성 낱알 DB 파일 이름
+        currentFileName: String,
+    ) {
         try {
             val obsoleteFiles = cacheDir.listFiles { candidate ->
                 candidate.isFile && candidate.name.startsWith("pill_identification_") &&

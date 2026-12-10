@@ -17,7 +17,12 @@ import com.example.personal_medication_record.R
 
 // 홈 화면에서 복약 알림에 필요한 시스템 권한 상태와 설정 이동 버튼을 보여 준다.
 @Composable
-internal fun ReminderPermissionNotice(notificationsAllowed: Boolean, onAction: () -> Unit) {
+internal fun ReminderPermissionNotice(
+    // 알림 권한이 허용되어 있는지 여부(true이면 정확한 알람 권한 안내, false이면 알림 권한 안내 표시)
+    notificationsAllowed: Boolean,
+    // 안내 배너의 설정 이동 버튼을 눌렀을 때 권한 설정 화면을 여는 콜백
+    onAction: () -> Unit,
+) {
     // 현재 복약 알림에 부족한 권한 또는 시스템 설정을 설명하는 문구.
     val message = if (notificationsAllowed) R.string.reminder_exact_permission_help
         else R.string.reminder_notification_permission_help

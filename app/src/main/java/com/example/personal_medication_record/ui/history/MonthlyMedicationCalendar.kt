@@ -42,9 +42,13 @@ import com.example.personal_medication_record.ui.medication.MedicationWeekday
 // 기록 화면에 선택 월의 날짜 칸, 상태 범례 및 월 이동을 표시한다.
 @Composable
 fun MonthlyMedicationCalendar(
+    // 표시할 연월, 일별 복용 집계, 로딩·오류 상태를 담은 기록 화면 UI 상태
     uiState: HistoryUiState,
+    // 이전/다음 달 화살표 버튼을 눌렀을 때 이동할 연월을 전달하는 콜백
     onMonthChanged: (HistoryMonth) -> Unit,
+    // 캘린더 카드 외부 레이아웃을 지정하는 Modifier
     modifier: Modifier = Modifier,
+    // 일정이 있는 날짜 칸을 탭했을 때 해당 날짜 키(yyyy-MM-dd)를 전달하는 콜백
     onDateSelected: ((String) -> Unit)? = null,
 ) {
     // 월 제목과 그리드 날짜를 구성하는 현재 선택 연월.
@@ -111,7 +115,14 @@ fun MonthlyMedicationCalendar(
 
 // 월별 캘린더에서 이전 또는 다음 달로 이동하는 버튼을 그린다.
 @Composable
-private fun MonthArrow(previous: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun MonthArrow(
+    // 이전 달 화살표인지 여부(true: 왼쪽 화살표, false: 오른쪽 화살표)
+    previous: Boolean,
+    // 해당 방향의 월로 이동할 수 있는지 여부(비활성 시 흐리게 표시)
+    enabled: Boolean,
+    // 화살표 버튼을 눌렀을 때 월 이동을 실행하는 콜백
+    onClick: () -> Unit,
+) {
     IconButton(onClick = onClick, enabled = enabled,
         modifier = Modifier.size(40.dp).localizedContentDescription(if (previous) stringResource(R.string.previous_month) else stringResource(R.string.next_month))) {
         Canvas(Modifier.size(16.dp)) {
@@ -132,9 +143,13 @@ private fun MonthArrow(previous: Boolean, enabled: Boolean, onClick: () -> Unit)
 // 한 날짜 칸을 현재 월 여부와 복용 상태에 맞게 표시한다.
 @Composable
 private fun CalendarDay(
+    // 달력 칸에 표시할 날짜 정보(연·월·일 및 현재 월 소속 여부)
     day: HistoryCalendarDay,
+    // 해당 날짜의 복용 상태(완료·일부 누락·미복용·일정 없음)
     status: DayIntakeStatus,
+    // 날짜 칸 크기 및 배치에 적용할 Modifier
     modifier: Modifier = Modifier,
+    // 날짜 칸을 탭했을 때 호출하는 콜백(일정이 없거나 클릭 불가 시 null)
     onClick: (() -> Unit)? = null,
 ) {
     // 날짜 칸의 복용 상태나 월 소속을 표시하는 배경색.
@@ -169,7 +184,14 @@ private fun CalendarDay(
 
 // 달력 날짜와 상태 범례의 완료·일부 누락·미복용 표시를 그린다.
 @Composable
-private fun IntakeStatusIcon(status: DayIntakeStatus, modifier: Modifier = Modifier, filled: Boolean = true) {
+private fun IntakeStatusIcon(
+    // 그려야 할 복용 상태(완료·일부 누락·미복용·일정 없음)
+    status: DayIntakeStatus,
+    // 아이콘 크기를 지정하는 Modifier
+    modifier: Modifier = Modifier,
+    // 원형 배경을 채워서 그릴지 여부(false이면 배경 없이 기호만 표시)
+    filled: Boolean = true,
+) {
     Canvas(modifier) {
         // 달력 복용 상태 아이콘에 사용할 강조색.
         val color = when (status) {

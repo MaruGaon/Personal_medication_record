@@ -98,7 +98,9 @@ private val FieldShape = RoundedCornerShape(8.dp)
 // 검색 홈의 특징 검색 카드에서 연다. 입력 조건을 유지하며 검색 버튼을 누르면 결과 화면을 표시한다.
 @Composable
 internal fun PillAppearanceSearchScreen(
+    // 상단 뒤로가기 버튼을 눌렀을 때 검색 홈으로 돌아가는 콜백
     onBack: () -> Unit,
+    // 화면 루트 레이아웃에 적용할 Modifier
     modifier: Modifier = Modifier,
 ) {
     // 미리보기에서는 실제 검색 화면을 열지 않는다.
@@ -206,7 +208,10 @@ internal fun PillAppearanceSearchScreen(
 
 // 낱알 검색 폼의 제목, 안내 및 일러스트를 그린다.
 @Composable
-private fun AppearanceHeader(onBack: () -> Unit) {
+private fun AppearanceHeader(
+    // 상단 왼쪽 뒤로가기 아이콘 버튼을 눌렀을 때 호출하는 콜백
+    onBack: () -> Unit,
+) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBack, modifier = Modifier.localizedContentDescription(stringResource(R.string.back))) {
             Canvas(Modifier.size(18.dp)) {
@@ -228,7 +233,12 @@ private fun AppearanceHeader(onBack: () -> Unit) {
 
 // 낱알 검색의 관련 조건을 한 카드에 묶는다.
 @Composable
-private fun SearchSection(title: String? = null, content: @Composable ColumnScope.() -> Unit) {
+private fun SearchSection(
+    // 섹션 카드 상단에 표시할 제목(생략하면 제목 없이 본문만 표시)
+    title: String? = null,
+    // 섹션 카드 내부에 세로로 배치할 입력 항목 컴포저블 슬롯
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp), color = Color.White, shadowElevation = 1.dp) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             if (title != null) SectionTitle(title)
@@ -239,13 +249,27 @@ private fun SearchSection(title: String? = null, content: @Composable ColumnScop
 
 // 특징 검색 폼에서 입력 조건 묶음의 제목을 표시한다.
 @Composable
-private fun SectionTitle(text: String) {
+private fun SectionTitle(
+    // 섹션 카드 상단에 굵게 표시할 제목 문자열
+    text: String,
+) {
     Text(text, color = SearchInk, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
 }
 
 // 앞면·뒷면 식별문자 필드와 정확히 일치 옵션을 그린다.
 @Composable
-private fun ImprintField(label: String, value: String, exact: Boolean, onValue: (String) -> Unit, onExact: (Boolean) -> Unit) {
+private fun ImprintField(
+    // 입력란 힌트와 접근성 설명에 사용할 앞면/뒷면 식별문자 라벨
+    label: String,
+    // 현재 입력된 식별문자 문자열
+    value: String,
+    // 입력한 식별문자와 정확히 일치하는 항목만 검색할지 여부
+    exact: Boolean,
+    // 식별문자 입력이 변경될 때 새 문자열을 전달하는 콜백
+    onValue: (String) -> Unit,
+    // '정확히 일치' 체크박스 상태가 바뀔 때 새 Boolean 값을 전달하는 콜백
+    onExact: (Boolean) -> Unit,
+) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         SearchInput(value, onValue, label, Modifier.weight(1f))
         Row(
@@ -262,7 +286,16 @@ private fun ImprintField(label: String, value: String, exact: Boolean, onValue: 
 
 // 낱알 검색에서 공통으로 쓰는 텍스트 입력란을 표시한다.
 @Composable
-private fun SearchInput(value: String, onValue: (String) -> Unit, hint: String, modifier: Modifier = Modifier) {
+private fun SearchInput(
+    // 입력란에 현재 표시할 텍스트 값
+    value: String,
+    // 텍스트가 변경될 때 새 문자열을 전달하는 콜백
+    onValue: (String) -> Unit,
+    // 값이 비어 있을 때 표시할 힌트 및 접근성 설명 문자열
+    hint: String,
+    // 입력란 크기·가중치 등 레이아웃을 지정하는 Modifier
+    modifier: Modifier = Modifier,
+) {
     // OCR 문자열 스타일
     val textStyle = MaterialTheme.typography.bodySmall.copy(color = SearchInk)
     BasicTextField(
@@ -288,10 +321,15 @@ private fun SearchInput(value: String, onValue: (String) -> Unit, hint: String, 
 // 색상과 모양 옵션을 사용 가능한 너비에 맞게 줄 단위로 배치한다.
 @Composable
 private fun OptionGrid(
+    // 격자 형태로 배치할 옵션 키 목록
     options: List<String>,
+    // 격자 전체 레이아웃을 지정하는 Modifier
     modifier: Modifier = Modifier,
+    // 한 행에 배치할 수 있는 최대 열 개수
     maxColumns: Int = 5,
+    // 화면 너비에 따라 열 수를 계산할 때 보장할 칩 최소 너비(dp)
     minimumChipWidth: Dp = 58.dp,
+    // 각 옵션 키와 셀 Modifier를 받아 개별 칩 UI를 그리는 컴포저블 슬롯
     chip: @Composable (String, Modifier) -> Unit,
 ) {
     // 특징 검색에서 옵션이나 아이콘 요소 사이에 둘 간격.
@@ -312,7 +350,16 @@ private fun OptionGrid(
 
 // 낱알 검색에서 여러 선택 옵션을 한 행에 배치한다.
 @Composable
-private fun OptionRow(label: String, options: Map<String, Int>, selected: String, onSelected: (String) -> Unit) {
+private fun OptionRow(
+    // 행 왼쪽 배지에 표시할 옵션 그룹 이름(예: 제형, 분할선)
+    label: String,
+    // DB 검색 값과 화면 표시용 문자열 리소스 ID를 매핑한 선택지 맵
+    options: Map<String, Int>,
+    // 현재 선택된 옵션의 DB 키(선택 없음이면 빈 문자열)
+    selected: String,
+    // 옵션 칩을 눌렀을 때 새로 선택된 키(재클릭 해제 시 빈 문자열)를 전달하는 콜백
+    onSelected: (String) -> Unit,
+) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, modifier = Modifier.background(Color(0xFFEDF1FC), FieldShape).padding(horizontal = 8.dp, vertical = 5.dp),
             color = SearchHint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -327,10 +374,15 @@ private fun OptionRow(label: String, options: Map<String, Int>, selected: String
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun OptionChip(
+    // 칩 안에 표시할 옵션 이름 문자열
     label: String,
+    // 이 옵션 칩이 현재 선택된 상태인지 여부
     selected: Boolean,
+    // 칩을 탭했을 때 선택 상태를 토글하는 콜백
     onClick: () -> Unit,
+    // 칩 너비 등 레이아웃을 지정하는 Modifier
     modifier: Modifier = Modifier,
+    // 라벨 앞에 함께 표시할 색상 견본 또는 모양 아이콘 슬롯(없으면 null)
     icon: (@Composable () -> Unit)? = null,
 ) {
     Surface(
@@ -372,7 +424,10 @@ private val pillColors = linkedMapOf(
 
 // 색상 선택 칩 옆에 색상 견본을 그린다.
 @Composable
-private fun ColorDot(color: Color) {
+private fun ColorDot(
+    // 원형 견본으로 표시할 낱알 색상 값
+    color: Color,
+) {
     Canvas(Modifier.size(10.dp)) {
         drawCircle(if (color == Color.Transparent) Color(0xFFF1F2F5) else color)
         if (color == Color.White || color == Color.Transparent) {
@@ -405,7 +460,10 @@ private val scoreLines = linkedMapOf(
 )
 
 // 타원형과 장방형을 함께 검색하도록 UI 선택 값을 DB 모양 조건 집합으로 바꾼다.
-private fun shapeGroup(name: String): Set<String> = when (name) {
+private fun shapeGroup(
+    // UI에서 사용자가 선택한 낱알 모양 이름
+    name: String,
+): Set<String> = when (name) {
     "" -> emptySet()
     "타원형", "장방형" -> setOf("타원형", "장방형")
     else -> setOf(name)
@@ -413,7 +471,10 @@ private fun shapeGroup(name: String): Set<String> = when (name) {
 
 // 모양 선택 칩에 사용할 낱알 윤곽 아이콘을 그린다.
 @Composable
-private fun ShapeMark(name: String) {
+private fun ShapeMark(
+    // Canvas에 윤곽을 그릴 낱알 모양 이름(원형, 타원형, 장방형 등)
+    name: String,
+) {
     Canvas(Modifier.size(12.dp)) {
         // 낱알 검색의 선택 칩 또는 모양 아이콘에 사용하는 표시 색.
         val color = Color(0xFF8E929C)

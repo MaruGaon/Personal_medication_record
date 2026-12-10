@@ -39,13 +39,21 @@ import com.example.personal_medication_record.R
 // 선택 회차의 약 정보를 확인하고, 사용자가 수정하기를 눌렀을 때만 편집으로 이동한다.
 @Composable
 internal fun HomeMedicationDetailsDialog(
+    // 길게 눌러 상세 팝업을 연 홈 복약 카드 정보(대표 이름, 시각, 구성 약 등)
     medication: MedicationUiItem,
+    // DB에서 비동기 조회한 첫 복용일과 남은 기간 요약(로딩 중이면 null)
     schedule: MedicationScheduleDetails?,
+    // 일정 요약(schedule)을 아직 불러오는 중인지 여부
     isLoading: Boolean,
+    // 팝업 바깥 터치, 뒤로가기, '닫기' 버튼으로 팝업을 닫을 때 호출하는 콜백
     onDismiss: () -> Unit,
+    // '수정하기' 버튼을 눌렀을 때 약 수정 화면으로 이동하는 콜백
     onEdit: () -> Unit,
+    // '수정하기' 버튼 활성화 여부(오늘 이후 활성 약일 때만 true)
     canEdit: Boolean = !medication.isArchived,
+    // 구성 약 이름별로 약품 사전 매칭 결과(검색어·품목기준코드)를 담은 맵
     searchableMedicines: Map<String, MedicationDetailSearchTarget> = emptyMap(),
+    // 사전에 일치한 구성 약을 눌렀을 때 (제품명, 품목기준코드)로 약 상세 정보 화면을 여는 콜백
     onOpenDrugDetail: ((String, String?) -> Unit)? = null,
 ) {
     Dialog(
@@ -70,13 +78,21 @@ internal fun HomeMedicationDetailsDialog(
 // 상세 본문만 스크롤하고 하단의 닫기와 수정 버튼은 고정한다.
 @Composable
 private fun HomeMedicationDetailsCard(
+    // 상세 카드에 표시할 복약 회차 정보(약 이름, 예정 시각, 구성 약 목록 등)
     medication: MedicationUiItem,
+    // DB에서 조회한 첫 복용일과 남은 기간 요약(로딩 중이거나 조회 전이면 null)
     schedule: MedicationScheduleDetails?,
+    // 일정 요약을 아직 불러오는 중인지 여부
     isLoading: Boolean,
+    // 하단 '수정하기' 버튼을 활성화할지 여부
     canEdit: Boolean,
+    // 구성 약 이름별로 약품 사전 검색 대상(제품명·품목기준코드)을 매핑한 맵
     searchableMedicines: Map<String, MedicationDetailSearchTarget>,
+    // '닫기' 버튼을 눌렀을 때 팝업을 닫는 콜백
     onDismiss: () -> Unit,
+    // '수정하기' 버튼을 눌렀을 때 편집 화면으로 이동하는 콜백
     onEdit: () -> Unit,
+    // 사전에 일치하는 구성 약을 탭했을 때 (검색어, 품목기준코드)로 약 상세 화면을 여는 콜백
     onOpenDrugDetail: ((String, String?) -> Unit)?,
 ) {
     // 일정 조회 중이거나 조회할 데이터가 없을 때 표시할 안내.

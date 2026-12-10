@@ -17,7 +17,10 @@ import kotlin.math.roundToInt
 /** Reads only the selected URI. Does not copy, modify, or delete the user's image. Call on IO. */
 class MedicationImageLoader @Inject constructor(@param:ApplicationContext private /* 안드로이드 리소스와 시스템 서비스에 접근하는 컨텍스트 */ val context: Context) {
     // 갤러리에서 선택한 URI를 읽어 OCR에 사용할 회전 가능 이미지로 만든다.
-    fun load(uri: Uri): CapturedMedicationImage {
+    fun load(
+        // 갤러리에서 선택한 이미지의 콘텐츠 URI
+        uri: Uri,
+    ): CapturedMedicationImage {
         // 비트맵
         var bitmap: Bitmap? = null
         try {
@@ -48,7 +51,10 @@ class MedicationImageLoader @Inject constructor(@param:ApplicationContext privat
     }
 
     // ImageDecoder를 쓰지 않는 Android 버전에서 이미지 크기와 회전 정보를 읽어 비트맵을 만든다.
-    private fun decodeLegacy(uri: Uri): Bitmap {
+    private fun decodeLegacy(
+        // BitmapFactory와 EXIF로 디코딩할 이미지 콘텐츠 URI
+        uri: Uri,
+    ): Bitmap {
         // 갤러리 URI에서 크기·비트맵·방향 정보를 읽는 데 쓰는 입력 스트림을 연다.
         fun stream() = context.contentResolver.openInputStream(uri) ?: throw IOException("Image cannot be opened")
         // 갤러리 비트맵 디코딩 전에 읽는 원본 이미지 크기.

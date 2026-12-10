@@ -43,7 +43,14 @@ internal class MedicationNameSuggestionsViewModel @Inject constructor(
     private var searchJob: Job? = null
 
     // 포커스된 입력란의 새 검색어를 받는다. 잠시 기다려 연속 입력을 묶고 이전 요청을 취소한 뒤 사전 후보를 게시한다.
-    fun query(fieldId: Int?, text: String, limit: Int) {
+    fun query(
+        // 자동완성 결과를 연결할 포커스된 약 이름 입력란의 ID(포커스 해제 시 null)
+        fieldId: Int?,
+        // 로컬 약품 사전에서 검색할 현재 입력 문자열
+        text: String,
+        // 반환받을 최대 자동완성 후보 개수
+        limit: Int,
+    ) {
         // 변경 전에 읽은 현재 화면 상태
         val current = mutableState.value
         if (current.fieldId == fieldId && current.query == text) return

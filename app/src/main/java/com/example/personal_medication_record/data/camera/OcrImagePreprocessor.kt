@@ -36,7 +36,10 @@ internal class PreparedOcrImage(
     }
 
     // 크롭·회전·축소를 거친 이미지에서 얻은 글자 위치를 원본 위치로 환산한다.
-    fun mapToSource(document: RecognizedDocument): RecognizedDocument = document.copy(lines = document.lines.map { line ->
+    fun mapToSource(
+        // 전처리 이미지 기준으로 인식된 OCR 문서
+        document: RecognizedDocument,
+    ): RecognizedDocument = document.copy(lines = document.lines.map { line ->
         // 인식된 줄이나 연결 성분의 이미지 내 경계.
         val bounds = line.bounds?.let { b ->
             // OCR 줄의 상대 경계를 비트맵 픽셀 좌표로 바꾼 사각형.
@@ -55,14 +58,27 @@ internal class PreparedOcrImage(
 /** 파일 없이 처리한다. 기울기는 충분한 글자 모양이 있을 때만 ±7도 안에서 보정한다. */
 internal object OcrImagePreprocessor {
     // 카메라 및 이미지 OCR에서 사용할 대비 보정본이나 이진화본을 만든다. 기울기와 문자 영역을 보정하고 원본과의 좌표 관계를 보관한다.
-    fun prepare(source: Bitmap, mode: OcrImageMode): PreparedOcrImage {
+    fun prepare(
+        // 전처리할 원본 카메라 또는 갤러리 비트맵
+        source: Bitmap,
+        // 적용할 전처리 모드(원본·대비 보정·이진화)
+        mode: OcrImageMode,
+    ): PreparedOcrImage {
         if (mode == OcrImageMode.ORIGINAL) return PreparedOcrImage(source, source)
         // 전처리 후 정리해야 하는 중간 이미지 목록
         val owned = mutableListOf<Bitmap>()
         // 처리 도중 생성한 비트맵을 보관해 최종 출력 외의 중간 이미지를 정리한다.
-        fun keep(bitmap: Bitmap) = bitmap.also { if (it !== source) owned += it }
+        fun keep(
+            // 종료 시 정리 대상 목록에 등록할 중간 비트맵
+            bitmap: Bitmap,
+        ) = bitmap.also { if (it !== source) owned += it }
         // 이전 단계 중간 비트맵이 더 이상 필요 없을 때 즉시 해제해 병렬 전처리 피크 메모리를 낮춘다.
-        fun releaseIfOwned(bitmap: Bitmap, retained: Bitmap? = null) {
+        fun releaseIfOwned(
+            // 해제를 시도할 이전 단계 중간 비트맵
+            bitmap: Bitmap,
+            // 계속 사용할 새 비트맵 (동일 인스턴스면 해제하지 않음)
+            retained: Bitmap? = null,
+        ) {
             if (bitmap !== source && bitmap !== retained) {
                 owned.removeAll { it === bitmap }
                 if (!bitmap.isRecycled) bitmap.recycle()
@@ -143,7 +159,10 @@ internal object OcrImagePreprocessor {
     }
 
     // 대비 보정과 이진화에서 사용할 픽셀 밝기 배열을 만든다.
-    private fun grayscale(bitmap: Bitmap): IntArray = IntArray(bitmap.width * bitmap.height).also { pixels ->
+    private fun grayscale(
+        // 회색조 밝기 배열로 변환할 비트맵
+        bitmap: Bitmap,
+    ): IntArray = IntArray(bitmap.width * bitmap.height).also { pixels ->
         bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
         // 이 반복에서 처리하는 현재 배열이나 목록을 순회하는 인덱스
         for (i in pixels.indices) {
@@ -154,12 +173,18 @@ internal object OcrImagePreprocessor {
     }
 
     // OCR 전처리에서 배경과 문자의 밝기 차이가 드러나도록 범위를 조정한다.
-    private fun normalize(gray: IntArray) {
+    private fun normalize(
+        // 제자리에서 대비를 정규화할 회색조 픽셀 배열
+        gray: IntArray,
+    ) {
         // 밝기 백분위와 대비 범위를 계산하는 값별 픽셀 빈도.
         val histogram = IntArray(256)
         gray.forEach { histogram[it]++ }
         // 명암 범위를 계산할 때 밝기 히스토그램의 지정 백분위 값을 찾는다.
-        fun percentile(target: Int): Int {
+        fun percentile(
+            // 누적 픽셀 수 목표 기준치
+            target: Int,
+        ): Int {
             // 밝기나 투영 분포를 계산하기 위해 누적하는 값.
             var sum = 0
             // 이 반복에서 처리하는 현재 위치의 계산값
@@ -181,7 +206,14 @@ internal object OcrImagePreprocessor {
 
     /** 주변 평균으로 조명 얼룩에 적응한다. 획을 지우는 침식/열기 연산은 하지 않는다. */
     // 이진화 모드에서 밝기 표본을 글자와 배경 두 값으로 나눈다.
-    private fun threshold(gray: IntArray, width: Int, height: Int): IntArray {
+    private fun threshold(
+        // 적응형 이진화를 적용할 회색조 픽셀 배열
+        gray: IntArray,
+        // 이미지 가로 크기(px)
+        width: Int,
+        // 이미지 세로 크기(px)
+        height: Int,
+    ): IntArray {
         // 이미지 표본에서 다음 줄이나 픽셀로 이동할 배열 간격.
         val stride = width + 1
         // 픽셀 밝기의 영역 합을 빠르게 계산하는 누적합 배열
@@ -213,7 +245,14 @@ internal object OcrImagePreprocessor {
     }
 
     // 문자 줄의 기울기를 추정해 OCR 이미지 회전에 사용할 작은 보정 각도를 계산한다.
-    private fun estimateSkew(gray: IntArray, width: Int, height: Int): Float {
+    private fun estimateSkew(
+        // 기울기를 추정할 회색조 픽셀 배열
+        gray: IntArray,
+        // 이미지 가로 크기(px)
+        width: Int,
+        // 이미지 세로 크기(px)
+        height: Int,
+    ): Float {
         // 기울기 또는 여백 탐지에 사용할 픽셀 표본 간격.
         val step = ceil(maxOf(width, height) / 640.0).toInt().coerceAtLeast(1)
         // 처리 영역의 너비
@@ -244,7 +283,10 @@ internal object OcrImagePreprocessor {
                 val p = queue[head++]; /* 현재 이미지 처리 영역의 가로 좌표(px) */ val x = p % w; /* 현재 이미지 처리 영역의 세로 좌표(px) */ val y = p / w
                 left = minOf(left, x); right = maxOf(right, x); top = minOf(top, y); bottom = maxOf(bottom, y)
                 // 기울기 계산 중 밝기 조건을 만족하는 표본 좌표를 모은다.
-                fun visit(next: Int) {
+                fun visit(
+                    // 연결 성분 탐색 대기열에 추가할 이웃 픽셀 인덱스
+                    next: Int,
+                ) {
                     if (!visited[next] && binary[next] == 0) { visited[next] = true; queue[tail++] = next }
                 }
                 if (x > 0) visit(p - 1)
@@ -264,7 +306,10 @@ internal object OcrImagePreprocessor {
         // 좌표 이동 간격
         val pointStep = (points.size / 20000).coerceAtLeast(1)
         // 각도 후보별로 글자 위치가 같은 줄에 모이는 정도를 계산한다.
-        fun score(degrees: Float): Double {
+        fun score(
+            // 평가할 후보 회전 각도(도)
+            degrees: Float,
+        ): Double {
             // OCR 전처리에서 가로 글자 줄을 맞추기 위해 적용할 각도.
             val angle = Math.toRadians(degrees.toDouble()); /* 회전 계산에 쓰는 각도의 사인 값 */ val s = sin(angle); /* 회전 계산에 쓰는 각도의 코사인 값 */ val c = cos(angle)
             // 기울기 점수를 계산할 때 문자 픽셀이 모인 행별 분포.
@@ -296,7 +341,10 @@ internal object OcrImagePreprocessor {
 
     /** 글자/그림을 포함한 잉크 영역에 여유를 주고, 각 변의 15% 이내에서만 빈 여백을 자른다. */
     // 전처리에서 글자 주위의 불필요한 여백을 잘라낼 범위를 계산한다.
-    private fun inkCrop(bitmap: Bitmap): Rect {
+    private fun inkCrop(
+        // 빈 여백을 제외할 잉크 영역을 계산할 비트맵
+        bitmap: Bitmap,
+    ): Rect {
         // 현재 이미지 처리 영역의 너비(px)
         val width = bitmap.width; /* 현재 이미지 처리 영역의 높이(px) */ val height = bitmap.height
         // 원본 색상을 회색조로 바꾼 픽셀 배열.

@@ -42,8 +42,11 @@ enum class MainTab(/* 화면 표시 문구 리소스 ID */ val labelRes: Int) {
 // 검색·홈·기록의 선택 상태를 표시하고 탭 클릭을 앱 화면 이동 이벤트로 전달한다.
 @Composable
 fun FloatingBottomNavigationBar(
+    // 현재 활성화되어 강조 표시할 메인 하단 탭
     selectedTab: MainTab,
+    // 사용자가 하단 탭을 눌렀을 때 전환할 탭을 전달하는 콜백
     onTabSelected: (MainTab) -> Unit,
+    // 하단 바 외부 레이아웃을 지정하는 Modifier
     modifier: Modifier = Modifier,
 ) {
     Box(

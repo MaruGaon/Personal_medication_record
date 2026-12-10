@@ -20,7 +20,10 @@ internal data class MedicationImageOrientationScore(
         (exactNames >= 2 || (exactNames == 1 && textLines == 1))
 
     // 갤러리 OCR이 여러 회전 각도를 비교해 약 이름을 잘 읽은 결과를 선택할 때 사용한다.
-    override fun compareTo(other: MedicationImageOrientationScore): Int =
+    override fun compareTo(
+        // 현재 회전 방향의 OCR 점수와 비교할 다른 방향의 점수
+        other: MedicationImageOrientationScore,
+    ): Int =
         compareValuesBy(this, other, { it.exactNames }, { it.matchedLines }, { it.exactLines },
             { it.matchedLines.toDouble() / it.medicationLines.coerceAtLeast(1) }, { it.recognizedCharacters })
 }

@@ -13,7 +13,10 @@ data class OcrLine(/* 현재 프레임 또는 이미지에서 인식한 문자�
 data class RecognizedDocument(/* 현재 프레임 또는 이미지에서 인식한 문자열 */ val text: String, /* 약 이름 인식에서 사용하는 줄 목록 */ val lines: List<OcrLine>) {
     companion object {
         // 줄 위치를 제공하지 않는 인식 결과를 OCR 검색이 사용하는 문서·줄 모델로 바꾼다.
-        fun fromText(text: String) = RecognizedDocument(text.trim(),
+        fun fromText(
+            // OCR 또는 테스트에서 전달한 전체 원문 문자열
+            text: String,
+        ) = RecognizedDocument(text.trim(),
             text.lineSequence().filter { it.isNotBlank() }.map { OcrLine(it.trim()) }.toList())
     }
 }

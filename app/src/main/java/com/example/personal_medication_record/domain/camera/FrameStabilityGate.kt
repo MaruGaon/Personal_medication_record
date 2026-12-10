@@ -23,7 +23,12 @@ class FrameStabilityGate(
     private var observations = 0
 
     // 카메라 분석기가 밝기 표본을 넘길 때 호출한다. 연속 프레임이 정지 기준 시간을 채우면 OCR을 허용한다.
-    fun observe(luminance: IntArray, nowMillis: Long): Boolean {
+    fun observe(
+        // 현재 카메라 프레임의 가이드 영역에서 추출한 픽셀 밝기 표본 배열
+        luminance: IntArray,
+        // 현재 프레임을 관측한 기준 시각(ms)
+        nowMillis: Long,
+    ): Boolean {
         require(luminance.isNotEmpty())
         // 프레임 안정 판정을 시작한 시각
         val start = anchor
@@ -55,7 +60,12 @@ class FrameStabilityGate(
     }
 
     // 정지 판정에서 밝기와 작은 위치 변화에도 같은 장면인지 비교한다.
-    private fun similar(first: IntArray, second: IntArray): Boolean {
+    private fun similar(
+        // 비교 기준이 되는 이전 프레임의 밝기 표본 배열
+        first: IntArray,
+        // 기준과 비교할 현재 프레임의 밝기 표본 배열
+        second: IntArray,
+    ): Boolean {
         if (first.size != second.size) return false
         // 현재 이미지 처리 영역의 너비(px)
         val width = sampleWidth.takeIf { it >= 3 && first.size % it == 0 } ?: first.size
@@ -75,8 +85,20 @@ class FrameStabilityGate(
 
     // 표본을 지정한 만큼 이동해 겹치는 영역의 밝기 차이를 확인한다.
     private fun alignedSimilarity(
-        first: IntArray, second: IntArray, width: Int, height: Int,
-        margin: Int, dx: Int, dy: Int,
+        // 비교 기준이 되는 이전 프레임의 밝기 표본 배열
+        first: IntArray,
+        // 기준과 비교할 현재 프레임의 밝기 표본 배열
+        second: IntArray,
+        // 밝기 표본 격자의 가로 픽셀 수
+        width: Int,
+        // 밝기 표본 격자의 세로 픽셀 수
+        height: Int,
+        // 이동 비교 시 가장자리에서 제외할 여백 픽셀 수
+        margin: Int,
+        // 기준 표본을 가로 방향으로 이동해 맞출 오프셋(px)
+        dx: Int,
+        // 기준 표본을 세로 방향으로 이동해 맞출 오프셋(px)
+        dy: Int,
     ): Boolean {
         // 가장자리 여백을 제외한 비교용 픽셀 수
         val count = (width - margin * 2) * (height - margin * 2)

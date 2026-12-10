@@ -4,7 +4,10 @@ data class CatalogMedication(/* 식약처 품목기준코드. 낱알 정보와 �
 data class CatalogMatch(/* 약품 사전에서 사용하는 약 목록 */ val medicines: List<CatalogMedication> = emptyList(), /* 후보가 여러 개라 자동으로 확정할 수 없는 이름 목록 */ val ambiguousNames: List<String> = emptyList())
 fun interface MedicationCatalogSearch {
     // OCR 원문에서 확정한 약과 모호한 이름을 반환하는 사전 검색 계약이다.
-    suspend fun find(text: String): CatalogMatch
+    suspend fun find(
+        // 약 이름을 탐색할 OCR 인식 원문 문자열
+        text: String,
+    ): CatalogMatch
 }
 
 /** 한 번 만든 사전은 읽기 전용으로 재사용한다. 모호한 이름은 자동 선택하지 않는다. */
@@ -45,7 +48,12 @@ class DrugNameMatcher private constructor(
             // 사전을 구성하는 동안 공식명·표시명을 제품 인덱스로 연결한 맵.
             val aliases = linkedMapOf<String, Alias>()
             // 새 사전을 만들 때 제품명이나 표시 이름을 품목 배열 위치에 연결한다.
-            fun add(value: String, id: Int) {
+            fun add(
+                // 정규화해 사전 별칭으로 등록할 약 이름 문자열
+                value: String,
+                // 별칭과 연결할 약품 목록(medicines) 내 인덱스
+                id: Int,
+            ) {
                 // 약 이름 비교를 위해 정규화한 검색 키
                 val key = DrugNameText.searchKey(value)
                 if (key.length < 2) return
@@ -75,13 +83,25 @@ class DrugNameMatcher private constructor(
 
     companion object {
         // 이미 저장된 사전에서 약 이름 검색기를 복원한다.
-        internal fun restore(snapshot: DrugDictionarySnapshot, checkCancelled: () -> Unit = {}): DrugNameMatcher =
+        internal fun restore(
+            // 디스크 사전에서 읽어 온 약품 목록 및 검색 인덱스 스냅샷
+            snapshot: DrugDictionarySnapshot,
+            // 복원 도중 작업 취소 여부를 확인하는 콜백
+            checkCancelled: () -> Unit = {},
+        ): DrugNameMatcher =
             DrugNameMatcher(snapshot.medicines, snapshot, checkCancelled)
     }
 
     /** 공식 제품명의 일치 → 앞부분 일치 → 포함 순서. 직접 입력에는 OCR 필터를 적용하지 않는다. */
     // 약 등록과 이름 검색 입력란에 제공할 후보를 정확 일치·접두사·포함 순으로 정렬한다.
-    fun suggestions(text: String, limit: Int = 3, checkCancelled: () -> Unit = {}): List<CatalogMedication> {
+    fun suggestions(
+        // 사용자가 입력한 약 이름 검색어
+        text: String,
+        // 반환할 자동완성 후보의 최대 개수
+        limit: Int = 3,
+        // 검색 도중 작업 취소 여부를 확인하는 콜백
+        checkCancelled: () -> Unit = {},
+    ): List<CatalogMedication> {
         // 입력값을 약품 이름과 같은 규칙으로 정규화한 비교 키.
         val query = DrugNameText.searchKey(text)
         if (query.isEmpty() || query.length > 120 || limit <= 0) return emptyList()
@@ -107,7 +127,12 @@ class DrugNameMatcher private constructor(
     }
 
     // 입력한 약 이름이 사전의 공식 제품명 또는 표시명과 정확히 일치하는 품목 목록을 이진 탐색으로 조회한다.
-    fun exactMatches(text: String, checkCancelled: () -> Unit = {}): List<CatalogMedication> {
+    fun exactMatches(
+        // 정확 일치 여부를 확인할 약 이름 문자열
+        text: String,
+        // 이진 탐색 도중 작업 취소 여부를 확인하는 콜백
+        checkCancelled: () -> Unit = {},
+    ): List<CatalogMedication> {
         // 입력값을 사전 패턴과 같은 규칙으로 정규화한 비교 키.
         val query = DrugNameText.searchKey(text)
         if (query.length !in 2..120) return emptyList()
@@ -128,7 +153,12 @@ class DrugNameMatcher private constructor(
     }
 
     // OCR 텍스트를 줄별로 검색해 숫자·용량 경계까지 맞는 약을 확정하고 모호한 이름을 별도로 반환한다.
-    fun find(text: String, checkCancelled: () -> Unit = {}): CatalogMatch {
+    fun find(
+        // 약 이름을 탐색할 OCR 전체 원문 문자열
+        text: String,
+        // 줄별 검색 도중 작업 취소 여부를 확인하는 콜백
+        checkCancelled: () -> Unit = {},
+    ): CatalogMatch {
         data class Hit(/* 약품 사전에서 사용하는 시작 */ val start: Int, /* 약품 사전에서 사용하는 종료 */ val end: Int, /* 현재 문자열에서 비교하거나 해석할 패턴 */ val pattern: Int)
         // OCR에서 확정한 약을 품목코드별로 중복 없이 모은 맵.
         val found = linkedMapOf<String, CatalogMedication>()
@@ -188,7 +218,12 @@ class DrugNameMatcher private constructor(
     }
 
     // 이미 선별한 OCR 줄을 정확·유사 검색에 전달하고 품목 후보를 그룹으로 묶는다.
-    internal fun candidates(lines: List<String>, checkCancelled: () -> Unit): List<MedicationCandidateGroup> {
+    internal fun candidates(
+        // 약 이름 후보를 조회할 선별된 OCR 줄 목록
+        lines: List<String>,
+        // 후보 검색 도중 작업 취소 여부를 확인하는 콜백
+        checkCancelled: () -> Unit,
+    ): List<MedicationCandidateGroup> {
         // 인식 줄마다 찾은 품목을 후보 화면용으로 묶은 결과.
         val groups = linkedMapOf<String, MedicationCandidateGroup>()
         lines.forEach { line ->
@@ -235,7 +270,10 @@ class DrugNameMatcher private constructor(
     }
 
     // 줄의 정규화 이름에 대응하는 정렬된 패턴 위치를 찾는다.
-    private fun patternFor(key: String): Int {
+    private fun patternFor(
+        // 패턴 배열에서 인덱스를 찾을 정규화 검색 키
+        key: String,
+    ): Int {
         // 탐색 범위의 하한
         var low = 0
         // 탐색 범위의 상한

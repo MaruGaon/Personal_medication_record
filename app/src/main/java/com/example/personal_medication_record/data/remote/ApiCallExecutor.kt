@@ -19,7 +19,10 @@ import retrofit2.Response
 @Singleton
 class ApiCallExecutor @Inject constructor() {
     // Retrofit 호출을 실행해 HTTP 오류, 연결 실패, 빈 응답을 앱의 ApiResult로 변환한다.
-    suspend fun <T : Any> execute(request: suspend () -> Response<T>): ApiResult<T> = withContext(Dispatchers.IO) {
+    suspend fun <T : Any> execute(
+        // IO 스레드에서 실행할 Retrofit API 호출 람다
+        request: suspend () -> Response<T>,
+    ): ApiResult<T> = withContext(Dispatchers.IO) {
         try {
             // 응답
             val response = request()

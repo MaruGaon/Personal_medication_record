@@ -16,12 +16,18 @@ class SettingsViewModel @Inject constructor(
 ) : ViewModel() {
     val settings: StateFlow<AppSettings> = settingsRepository.settings
 
-    fun setRepeatIntervalMinutes(minutes: Int) {
+    fun setRepeatIntervalMinutes(
+        // 새로 저장할 재알림 간격(분 단위, 0이면 재알림 사용 안 함)
+        minutes: Int,
+    ) {
         settingsRepository.setRepeatIntervalMinutes(minutes)
         reminderScheduler.requestRefresh()
     }
 
-    fun setLowSupplyAlertEnabled(enabled: Boolean) {
+    fun setLowSupplyAlertEnabled(
+        // 남은 기간 알림(7·3·1일) 기능을 활성화할지 여부
+        enabled: Boolean,
+    ) {
         settingsRepository.setLowSupplyAlertEnabled(enabled)
     }
 }

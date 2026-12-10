@@ -85,8 +85,11 @@ data class DrugPermitItemDto(
 class DrugPermitItemsAdapter : JsonDeserializer<List<DrugPermitItemDto>> {
     // Gson이 허가정보 응답에서 제공하는 여러 품목 목록 형식을 공통 DTO로 읽는다.
     override fun deserialize(
+        // 역직렬화할 items 필드의 원본 JSON 요소
         json: JsonElement,
+        // 대상 필드 타입 정보
         typeOfT: Type,
+        // 개별 품목 DTO 역직렬화에 사용할 Gson 컨텍스트
         context: JsonDeserializationContext,
     ): List<DrugPermitItemDto> {
         if (json.isJsonNull ||

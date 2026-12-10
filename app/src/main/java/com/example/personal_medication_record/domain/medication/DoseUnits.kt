@@ -6,7 +6,12 @@ object DoseUnits {
     val values: List<String> = listOf("정", "포", "캡슐")
 
     // 약 등록 도메인과 Room 쓰기에서 1회 복용량의 수치·단위를 검증한다.
-    fun requireValidCount(amount: Double, unit: String) {
+    fun requireValidCount(
+        // 0보다 큰 유한한 값인지 검증할 1회 복용 개수
+        amount: Double,
+        // 허용 단위 목록(정·포·캡슐)에 속하는지 검증할 복용 단위
+        unit: String,
+    ) {
         require(amount.isFinite() && amount > 0) { "복용 개수는 0보다 커야 합니다." }
         require(unit in values) { "복용 단위는 정, 포, 캡슐만 사용할 수 있습니다." }
     }

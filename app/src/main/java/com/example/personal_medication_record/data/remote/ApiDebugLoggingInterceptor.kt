@@ -9,7 +9,10 @@ import okhttp3.Response
 /** URL 쿼리/헤더/본문은 기록하지 않고 요청 경로, 상태 코드, 소요 시간만 기록한다. */
 internal class ApiDebugLoggingInterceptor : Interceptor {
     // 디버그 네트워크 요청과 응답의 진단 정보를 기록한다. 로그에 출력하는 URL의 인증 정보를 가린다.
-    override fun intercept(chain: Interceptor.Chain): Response {
+    override fun intercept(
+        // 현재 네트워크 요청과 다음 인터셉터 실행을 담은 OkHttp 체인
+        chain: Interceptor.Chain,
+    ): Response {
         // 요청
         val request = chain.request()
         // 경로

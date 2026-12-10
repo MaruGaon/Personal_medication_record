@@ -122,12 +122,24 @@ internal class AhoCorasick private constructor(
 
     companion object {
         // 디스크 사전을 불러올 때 저장된 상태로 정확 검색기를 복원한다.
-        fun restore(patterns: List<String>, snapshot: AhoSnapshot, checkCancelled: () -> Unit) =
+        fun restore(
+            // 오토마톤과 함께 사용할 정규화 약 이름 패턴 목록
+            patterns: List<String>,
+            // 디스크 사전에서 읽어 온 오토마톤 상태·전이 스냅샷
+            snapshot: AhoSnapshot,
+            // 복원 검증 도중 작업 취소 여부를 확인하는 콜백
+            checkCancelled: () -> Unit,
+        ) =
             AhoCorasick(patterns, snapshot, checkCancelled)
     }
 
     // 한 OCR 줄에서 사전에 등록된 패턴과 일치한 구간을 모두 콜백으로 보낸다.
-    fun scan(text: String, onMatch: (start: Int, endExclusive: Int, pattern: Int) -> Unit) {
+    fun scan(
+        // 패턴 일치를 탐색할 정규화된 OCR 문자열
+        text: String,
+        // 패턴이 일치할 때마다 시작·끝(배타) 인덱스와 패턴 인덱스를 전달받는 콜백
+        onMatch: (start: Int, endExclusive: Int, pattern: Int) -> Unit,
+    ) {
         // 현재 입력 문자까지 처리한 오토마톤 노드 번호
         var state = 0
         text.forEachIndexed { index, char ->
@@ -150,7 +162,12 @@ internal class AhoCorasick private constructor(
     }
 
     // 스캔과 인덱스 구성에서 현재 노드의 문자 전이를 찾는다.
-    private fun child(node: Int, char: Char): Int {
+    private fun child(
+        // 자식 전이를 조회할 현재 트라이 노드 인덱스
+        node: Int,
+        // 다음 노드로 이동할 기준 문자
+        char: Char,
+    ): Int {
         if (node == 0) return rootChildren[char.code]
         // 검색 노드에서 다른 노드로 이어지는 문자 전이.
         var edge = first[node]
@@ -175,7 +192,14 @@ internal class AhoCorasick private constructor(
     }
 
     // 사전 패턴의 문자를 따라 탐색할 수 있도록 노드 사이의 전이를 추가한다.
-    private fun addEdge(parent: Int, char: Char, child: Int) {
+    private fun addEdge(
+        // 새 간선이 출발하는 부모 트라이 노드 인덱스
+        parent: Int,
+        // 부모에서 자식으로 전이할 때 비교할 문자
+        char: Char,
+        // 간선이 가리킬 도착 자식 트라이 노드 인덱스
+        child: Int,
+    ) {
         if (edges == edgeChar.size) {
             edgeChar = edgeChar.copyOf(edges * 2)
             edgeChild = edgeChild.copyOf(edges * 2)

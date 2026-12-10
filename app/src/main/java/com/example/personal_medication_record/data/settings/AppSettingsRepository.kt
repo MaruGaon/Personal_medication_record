@@ -33,7 +33,10 @@ class AppSettingsRepository @Inject constructor(
 
     fun current(): AppSettings = mutableSettings.value
 
-    fun setRepeatIntervalMinutes(minutes: Int) {
+    fun setRepeatIntervalMinutes(
+        // 저장할 미복용 재알림 간격(분, 0이면 재알림 꺼짐)
+        minutes: Int,
+    ) {
         val sanitized = if (minutes in AppSettings.SUPPORTED_REPEAT_MINUTES) {
             minutes
         } else {
@@ -43,7 +46,10 @@ class AppSettingsRepository @Inject constructor(
         mutableSettings.value = mutableSettings.value.copy(repeatIntervalMinutes = sanitized)
     }
 
-    fun setLowSupplyAlertEnabled(enabled: Boolean) {
+    fun setLowSupplyAlertEnabled(
+        // 남은 복용 일수(7·3·1일) 안내 알림 사용 여부
+        enabled: Boolean,
+    ) {
         preferences.edit { putBoolean(KEY_LOW_SUPPLY_ALERT_ENABLED, enabled) }
         mutableSettings.value = mutableSettings.value.copy(lowSupplyAlertEnabled = enabled)
     }

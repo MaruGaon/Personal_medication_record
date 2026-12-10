@@ -8,7 +8,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 /** The source stays alive until all sequential orientation attempts finish. */
 internal interface RotatableMedicationImage : CapturedMedicationImage {
     // 갤러리 OCR이 비교할 회전 각도의 분석 이미지를 요청하는 계약이다.
-    fun forRotation(degrees: Int): CapturedMedicationImage
+    fun forRotation(
+        // 적용할 시계 방향 회전 각도(0, 90, 180, 270)
+        degrees: Int,
+    ): CapturedMedicationImage
 }
 
 internal class RotatableBitmapMedicationImage(private /* 비트맵 */ val bitmap: Bitmap) : RotatableMedicationImage {
@@ -20,10 +23,16 @@ internal class RotatableBitmapMedicationImage(private /* 비트맵 */ val bitmap
     // 갤러리 이미지가 OCR에 넘길 기본 방향의 입력을 만든다.
     override fun inputImage() = original.inputImage()
     // OCR로 얻은 줄 위치를 기본 방향 이미지의 좌표에 맞춘다.
-    override fun mapToSource(document: RecognizedDocument) = original.mapToSource(document)
+    override fun mapToSource(
+        // 기본 방향 좌표계로 역변환할 OCR 인식 문서
+        document: RecognizedDocument,
+    ) = original.mapToSource(document)
 
     // 갤러리 OCR이 후보 각도를 평가할 수 있도록 원본 비트맵의 회전본을 만든다.
-    override fun forRotation(degrees: Int): CapturedMedicationImage {
+    override fun forRotation(
+        // 원본 비트맵에 적용할 시계 방향 회전 각도(0, 90, 180, 270)
+        degrees: Int,
+    ): CapturedMedicationImage {
         check(!closed.get())
         require(degrees in listOf(0, 90, 180, 270))
         // 지정 각도만큼 회전한 이미지 또는 좌표

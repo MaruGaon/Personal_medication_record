@@ -27,7 +27,10 @@ data class MedicationTime(/* 복약에서 사용하는 시 */ val hour: Int, /* 
     // DB에 저장하는 24시간제 시·분 문자열
     val storageValue: String get() = String.format(Locale.ROOT, "%02d:%02d", hour, minute)
     // 홈·기록·약 입력 화면에서 시·분 값을 현지화한 표시 시각으로 변환한다.
-    fun displayLabel(context: Context): String = context.getString(
+    fun displayLabel(
+        // 현지화된 오전/오후 시각 포맷 문자열을 조회할 안드로이드 컨텍스트
+        context: Context,
+    ): String = context.getString(
         if (hour < 12) R.string.time_am else R.string.time_pm,
         if (hour % 12 == 0) 12 else hour % 12,
         minute,
@@ -39,7 +42,10 @@ data class MedicationTimeInput(/* 입력 행을 구분하는 식별자 */ val id
 val MedicationDoseUnits: List<String> = DoseUnits.values
 
 // 정·포·캡슐 단위에 대응하는 문자열 리소스를 찾는다.
-internal fun doseUnitLabelRes(unit: String): Int? = when (unit) {
+internal fun doseUnitLabelRes(
+    // 문자열 리소스로 변환할 복용량 단위 문자열(정·포·캡슐 등)
+    unit: String,
+): Int? = when (unit) {
     "정" -> R.string.dose_unit_tablet
     "포" -> R.string.dose_unit_packet
     "캡슐" -> R.string.dose_unit_capsule
@@ -47,7 +53,10 @@ internal fun doseUnitLabelRes(unit: String): Int? = when (unit) {
 }
 
 // 홈과 기록에서 표시할 복용량 단위를 문자열로 반환한다.
-internal fun Context.doseUnitLabel(unit: String): String =
+internal fun Context.doseUnitLabel(
+    // 화면에 표시할 문자열로 변환할 저장용 복용량 단위
+    unit: String,
+): String =
     doseUnitLabelRes(unit)?.let { getString(it) } ?: unit
 
 data class MedicationNameInput(
@@ -88,7 +97,10 @@ data class AddMedicationUiState(
         else supplyDays.toIntOrNull()?.takeIf { it in 1..MedicationRegistration.MAX_SUPPLY_DAYS }
 
     // 기간 지정 약 수정에서 현재 남은 예정 회차를 기준으로 줄일 수 있는 최대 일수를 계산한다.
-    fun maxSubtractDays(existingRemainingCount: Int): Int {
+    fun maxSubtractDays(
+        // 현재 남아 있는 예정 복약 회차 수
+        existingRemainingCount: Int,
+    ): Int {
         if (existingRemainingCount <= 0 || times.isEmpty()) return 0
         val approxDays = (existingRemainingCount + times.size - 1) / times.size
         return approxDays.coerceIn(1, MedicationRegistration.MAX_SUPPLY_DAYS)
@@ -96,9 +108,13 @@ data class AddMedicationUiState(
 
     // 현재 화면 모드(등록/수정, 계속 복용 전환, 추가/빼기)에서 입력 가능한 최대 일수를 반환한다.
     fun maxEditableSupplyDays(
+        // 약 수정 모드 여부(false면 신규 등록)
         isEditing: Boolean,
+        // 계속 복용 약을 수정 중인지 여부
         isOngoingEdit: Boolean = false,
+        // 수정 대상 약에 기존 등록되어 있는 총 복용 일수
         existingSupplyDays: Int? = null,
+        // 수정 대상 약의 현재 남아 있는 예정 복약 회차 수
         existingRemainingCount: Int = 0,
     ): Int = when {
         !isEditing || isOngoingEdit -> MedicationRegistration.MAX_SUPPLY_DAYS
@@ -109,8 +125,11 @@ data class AddMedicationUiState(
 
     // 추가·수정 시 예정 복약 회차 수가 최대 허용 상한(MAX_INTAKE_COUNT)을 초과하는지 확인한다.
     fun exceedsIntakeLimit(
+        // 약 수정 모드 여부(false면 신규 등록)
         isEditing: Boolean,
+        // 계속 복용 약을 기간 지정으로 수정 중인지 여부
         isOngoingEdit: Boolean = false,
+        // 수정 대상 약의 현재 남아 있는 예정 복약 회차 수
         existingRemainingCount: Int = 0,
     ): Boolean {
         // 입력된 복용 일수(유효하지 않으면 상한 초과 판정을 건너뛴다)
@@ -133,9 +152,13 @@ data class AddMedicationUiState(
 
     // 기간 지정 약 수정 시 추가·차감 일수가 허용 범위를 넘는지 확인한다.
     fun exceedsSupplyDaysLimit(
+        // 약 수정 모드 여부(false면 신규 등록)
         isEditing: Boolean,
+        // 계속 복용 약을 수정 중인지 여부
         isOngoingEdit: Boolean = false,
+        // 수정 대상 약에 기존 등록되어 있는 총 복용 일수
         existingSupplyDays: Int? = null,
+        // 수정 대상 약의 현재 남아 있는 예정 복약 회차 수
         existingRemainingCount: Int = 0,
     ): Boolean {
         if (!isEditing || isOngoingEdit) return false
@@ -150,9 +173,13 @@ data class AddMedicationUiState(
 
     // 폼의 필수값, 복용량, 중복 시각, 회차·일수 상한을 모두 검증해 저장 버튼 활성화 여부를 반환한다.
     fun canSubmit(
+        // 약 수정 모드 여부(false면 신규 등록)
         isEditing: Boolean,
+        // 계속 복용 약을 수정 중인지 여부
         isOngoingEdit: Boolean = false,
+        // 수정 대상 약의 현재 남아 있는 예정 복약 회차 수
         existingRemainingCount: Int = 0,
+        // 수정 대상 약에 기존 등록되어 있는 총 복용 일수
         existingSupplyDays: Int? = null,
     ): Boolean {
         // 실제 저장 대상에 포함되는 구성약 입력 행 목록
@@ -165,23 +192,40 @@ data class AddMedicationUiState(
             submittedMedicines.all { it.name.isNotBlank() && it.hasValidDose && it.doseUnit in MedicationDoseUnits }
     }
 
-    private fun medicinesForSubmission(isEditing: Boolean): List<MedicationNameInput> =
+    private fun medicinesForSubmission(
+        // 약 수정 모드 여부(true면 빈 행도 검증 대상에 포함, false면 이름 있는 행만 추출)
+        isEditing: Boolean,
+    ): List<MedicationNameInput> =
         if (isEditing) medicines else medicines.filter { it.name.isNotBlank() }
 
     // 약 추가·수정에서 요일 버튼을 누를 때 해당 요일을 선택하거나 해제한다.
-    fun toggleWeekday(day: MedicationWeekday): AddMedicationUiState =
+    fun toggleWeekday(
+        // 선택 상태를 반전시킬 대상 복용 요일
+        day: MedicationWeekday,
+    ): AddMedicationUiState =
         copy(weekdays = if (day in weekdays) weekdays - day else weekdays + day)
 
     // 약 등록·수정에서 숫자로 이루어진 복용 일수 입력을 초안에 반영한다.
-    fun updateSupplyDays(value: String): AddMedicationUiState =
+    fun updateSupplyDays(
+        // 사용자가 새로 입력한 복용 일수 문자열
+        value: String,
+    ): AddMedicationUiState =
         if (value.all { it in '0'..'9' }) copy(supplyDays = value) else this
 
     // 약 수정에서 일수 추가·빼기 모드를 전환한다. 오입력을 막기 위해 모드 전환 시 입력 중이던 일수를 비운다.
-    fun setSubtractSupplyDays(subtract: Boolean): AddMedicationUiState =
+    fun setSubtractSupplyDays(
+        // 일수 빼기 모드로 전환할지 여부(false면 일수 추가 모드)
+        subtract: Boolean,
+    ): AddMedicationUiState =
         if (subtractSupplyDays == subtract) this else copy(subtractSupplyDays = subtract, supplyDays = "")
 
     // 지정한 시간 입력 줄의 시·분 값을 초안에서 바꾼다.
-    fun updateTime(id: Int, time: MedicationTime): AddMedicationUiState =
+    fun updateTime(
+        // 변경할 복용 시간 입력 행의 고유 ID
+        id: Int,
+        // 해당 행에 새로 반영할 복용 시각
+        time: MedicationTime,
+    ): AddMedicationUiState =
         copy(times = times.map { if (it.id == id) it.copy(time = time) else it })
 
     // 복용 시간 추가 버튼에서 아직 쓰지 않은 시각과 새 행을 만든다.
@@ -197,22 +241,40 @@ data class AddMedicationUiState(
     }
 
     // 시간 행을 삭제하되 입력 폼에 최소 한 개는 남긴다.
-    fun removeTime(id: Int): AddMedicationUiState = if (times.size > 1) copy(times = times.filterNot { it.id == id }) else this
+    fun removeTime(
+        // 삭제할 복용 시간 입력 행의 고유 ID
+        id: Int,
+    ): AddMedicationUiState = if (times.size > 1) copy(times = times.filterNot { it.id == id }) else this
 
     // 개별 약 이름을 직접 편집할 때 선택했던 카탈로그 ID도 초기화한다.
-    fun updateMedicine(id: Int, name: String): AddMedicationUiState =
+    fun updateMedicine(
+        // 이름을 수정할 개별 약 입력 행의 고유 ID
+        id: Int,
+        // 사용자가 입력한 새 약 이름 문자열
+        name: String,
+    ): AddMedicationUiState =
         copy(medicines = medicines.map { input -> if (input.id == id) input.copy(name = name,
             catalogItemId = input.catalogItemId.takeIf { input.name == name }) else input })
 
     // 자동완성 후보를 누르면 공식 이름과 품목코드를 해당 약 입력 줄에 함께 반영한다.
-    fun selectMedicine(id: Int, medicine: CatalogMedication): AddMedicationUiState =
+    fun selectMedicine(
+        // 후보를 반영할 개별 약 입력 행의 고유 ID
+        id: Int,
+        // 자동완성 목록에서 선택한 약품 사전 항목
+        medicine: CatalogMedication,
+    ): AddMedicationUiState =
         copy(medicines = medicines.map { input ->
             if (input.id == id) input.copy(name = medicine.name, catalogItemId = medicine.itemSeq) else input
         })
 
     /** 이름만 반영한다. 기존 복용 개수는 덮어쓰지 않고 새 행도 기존 기본값을 사용한다. */
     // 카메라·갤러리 OCR에서 확정한 이름을 빈 입력 줄과 새 행에 넣고 이미 처리한 배치를 걸러낸다.
-    fun appendDetectedNames(batchId: String, detected: List<CatalogMedication>): AddMedicationUiState {
+    fun appendDetectedNames(
+        // 같은 OCR 결과가 중복 반영되지 않도록 구분하는 배치 ID
+        batchId: String,
+        // OCR 후보 선택에서 확정해 폼에 추가할 약품 목록
+        detected: List<CatalogMedication>,
+    ): AddMedicationUiState {
         if (batchId.isBlank() || batchId == lastAppliedOcrBatch) return this
         // OCR에서 확정한 이름을 기존 빈칸과 추가 행에 반영한 결과.
         val rows = medicines.toMutableList()
@@ -243,13 +305,23 @@ data class AddMedicationUiState(
     }
 
     // 개별 약의 복용량 입력을 검증 가능한 숫자 형태로 초안에 반영한다.
-    fun updateDoseAmount(id: Int, value: String): AddMedicationUiState =
+    fun updateDoseAmount(
+        // 복용량을 변경할 개별 약 입력 행의 고유 ID
+        id: Int,
+        // 사용자가 새로 입력한 1회 복용량 문자열
+        value: String,
+    ): AddMedicationUiState =
         if (value.matches(Regex("[0-9]*\\.?[0-9]*"))) {
             copy(medicines = medicines.map { if (it.id == id) it.copy(doseAmount = value) else it })
         } else this
 
     // 복용량 단위 메뉴에서 고른 값을 해당 약 입력 줄에 반영한다.
-    fun updateDoseUnit(id: Int, unit: String): AddMedicationUiState =
+    fun updateDoseUnit(
+        // 복용량 단위를 변경할 개별 약 입력 행의 고유 ID
+        id: Int,
+        // 선택한 복용량 단위 문자열(정·포·캡슐 중 하나)
+        unit: String,
+    ): AddMedicationUiState =
         if (unit in MedicationDoseUnits) {
             copy(medicines = medicines.map { if (it.id == id) it.copy(doseUnit = unit) else it })
         } else this
@@ -259,14 +331,21 @@ data class AddMedicationUiState(
         copy(medicines = medicines + MedicationNameInput((medicines.maxOfOrNull { it.id } ?: -1) + 1))
 
     // 개별 약 입력 줄을 제거하되 양식에는 최소 한 줄을 남긴다.
-    fun removeMedicine(id: Int): AddMedicationUiState =
+    fun removeMedicine(
+        // 삭제할 개별 약 입력 행의 고유 ID
+        id: Int,
+    ): AddMedicationUiState =
         if (medicines.size > 1) copy(medicines = medicines.filterNot { it.id == id }) else this
 
     // 저장 버튼을 눌렀을 때 초안을 정리해 Repository로 전달할 복약 입력 모델로 바꾼다.
     fun toForm(
+        // 약 수정 모드 여부(false면 신규 등록)
         isEditing: Boolean = false,
+        // 계속 복용 약을 수정 중인지 여부
         isOngoingEdit: Boolean = false,
+        // 수정 대상 약의 현재 남아 있는 예정 복약 회차 수
         existingRemainingCount: Int = 0,
+        // 수정 대상 약에 기존 등록되어 있는 총 복용 일수
         existingSupplyDays: Int? = null,
     ): MedicationForm {
         check(canSubmit(isEditing, isOngoingEdit, existingRemainingCount, existingSupplyDays))

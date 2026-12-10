@@ -91,9 +91,13 @@ private enum class PermitDocument(/* 제목 리소스 ID */ val titleRes: Int, /
 // 제품명 검색 또는 품목 선택 이후 허가정보 결과·상세·문서 단계와 뒤로 가기를 연결한다.
 @Composable
 internal fun DrugPermitResultScreen(
+    // 허가정보 API 조회에 사용할 약 제품명 검색어
     query: String,
+    // 최상위 단계에서 뒤로가기를 눌렀을 때 이전 화면으로 돌아가는 콜백
     onBack: () -> Unit,
+    // 화면 루트 레이아웃에 적용할 Modifier
     modifier: Modifier = Modifier,
+    // 자동완성·낱알 검색·복약 상세에서 확정된 품목기준코드(있으면 해당 품목 상세를 우선 표시)
     preferredItemSeq: String? = null,
 ) {
     // 허가정보 조회와 페이지 캐시를 관리한다.
@@ -225,9 +229,13 @@ internal fun DrugPermitResultScreen(
 // 허가정보가 여러 건일 때 제품과 페이지 이동 버튼을 표시한다.
 @Composable
 private fun PermitResultList(
+    // 현재 페이지의 허가정보 검색 결과 목록과 페이지네이션 정보
     page: DrugPermitPage,
+    // 검색 결과 LazyColumn의 스크롤 상태
     listState: LazyListState,
+    // 목록에서 특정 제품 카드를 탭했을 때 선택된 허가정보 항목을 전달하는 콜백
     onSelect: (DrugPermitDetail) -> Unit,
+    // 이전/다음 페이지 버튼을 눌렀을 때 이동할 페이지 번호를 전달하는 콜백
     onPageChange: (Int) -> Unit,
 ) {
     LazyColumn(
@@ -293,9 +301,13 @@ private fun PermitResultList(
 // 선택한 제품의 허가정보와 효능·용법·주의사항 문서 메뉴를 그린다.
 @Composable
 private fun PermitDetailContent(
+    // 상세 화면에 표시할 선택 의약품의 허가정보 데이터
     detail: DrugPermitDetail,
+    // 상단 배너에 표시할 디코딩된 검색어 문자열
     query: String,
+    // 상세 본문 LazyColumn의 스크롤 상태
     listState: LazyListState,
+    // 효능·용법·주의사항 문서 항목을 눌렀을 때 선택된 문서 종류를 전달하는 콜백
     onDocumentSelected: (PermitDocument) -> Unit,
 ) {
     // 허가 API 원료·성분 필드를 읽기 쉬운 줄로 나눈 목록.
@@ -394,7 +406,12 @@ private fun PermitDetailContent(
 
 // 허가 상세 화면 맨 위에 제품명과 제조사 등 주요 정보를 표시한다.
 @Composable
-private fun PermitHero(detail: DrugPermitDetail, query: String) {
+private fun PermitHero(
+    // 제품명, 영문명, 전문/일반 의약품 구분을 표시할 허가정보 데이터
+    detail: DrugPermitDetail,
+    // 상단 라벨에 함께 표시할 검색어 문자열
+    query: String,
+) {
     Surface(shape = RoundedCornerShape(24.dp), color = Color(0xFFE4EEFF)) {
         Column(
             Modifier.fillMaxWidth()
@@ -436,7 +453,12 @@ private fun PermitHero(detail: DrugPermitDetail, query: String) {
 
 // 허가정보 목록과 상세에서 제목과 내용을 감싸는 공용 카드다.
 @Composable
-private fun PermitCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+private fun PermitCard(
+    // 카드 상단에 굵게 표시할 섹션 제목
+    title: String,
+    // 카드 제목 아래에 배치할 본문 컴포저블 슬롯
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = Color.White) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
@@ -450,7 +472,12 @@ private fun PermitCard(title: String, content: @Composable ColumnScope.() -> Uni
 
 // 허가 상세 카드의 항목 이름과 값이 있을 때 행을 그린다.
 @Composable
-private fun PermitFact(label: String, value: String?) {
+private fun PermitFact(
+    // 항목 이름 라벨(예: 제조사, 성상, 품목기준코드)
+    label: String,
+    // 표시할 항목 값(null이면 행을 렌더링하지 않음)
+    value: String?,
+) {
     if (value == null) return
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = PermitMuted)
@@ -460,7 +487,12 @@ private fun PermitFact(label: String, value: String?) {
 
 // 선택한 허가사항 XML 또는 HTML을 본문 블록으로 변환해 문서 읽기 화면을 그린다.
 @Composable
-private fun PermitDocumentReader(detail: DrugPermitDetail, document: PermitDocument) {
+private fun PermitDocumentReader(
+    // 문서 본문과 제품명을 읽어 올 의약품 허가정보 데이터
+    detail: DrugPermitDetail,
+    // 현재 화면에 표시할 허가사항 문서 종류(효능·용법·주의사항)
+    document: PermitDocument,
+) {
     // 가공 전 OCR 문자열
     val rawText = detail.documentText(document)
     // 문서 본문을 나눈 문단 및 표 블록 목록
@@ -509,7 +541,10 @@ private fun PermitDocumentReader(detail: DrugPermitDetail, document: PermitDocum
 
 // 허가사항에서 추출한 표를 모바일 화면에서 좌우로 읽을 수 있도록 표시한다.
 @Composable
-private fun PermitTable(rows: List<List<String>>) {
+private fun PermitTable(
+    // 표의 각 행을 구성하는 셀 문자열 목록의 리스트
+    rows: List<List<String>>,
+) {
     // 허가사항 표를 그릴 때 필요한 최대 열 수.
     val columns = rows.maxOf { it.size }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
@@ -550,14 +585,20 @@ private fun PermitTable(rows: List<List<String>>) {
 }
 
 // 열어 본 효능·용법·주의사항 종류에 해당하는 API 본문을 반환한다.
-private fun DrugPermitDetail.documentText(document: PermitDocument): String? = when (document) {
+private fun DrugPermitDetail.documentText(
+    // 본문 원문을 꺼낼 허가사항 문서 종류
+    document: PermitDocument,
+): String? = when (document) {
     PermitDocument.EFFICACY -> efficacyDocument
     PermitDocument.DOSAGE -> dosageDocument
     PermitDocument.PRECAUTIONS -> precautionsDocument
 }
 
 // 허가 상세에서 날짜를 읽기 쉬운 날짜 문구로 바꾼다.
-private fun formatPermitDate(date: String): String =
+private fun formatPermitDate(
+    // 포맷을 변환할 허가일자 원문 문자열(예: YYYYMMDD)
+    date: String,
+): String =
     if (date.length == 8 && date.all { it.isDigit() }) {
         "${date.take(4)}.${date.substring(4, 6)}.${date.takeLast(2)}"
     } else {
@@ -739,7 +780,10 @@ private fun String.decodePermitEntity(): String {
 }
 
 // 허가 문서 XML을 읽어 문단과 제목에 표시할 텍스트를 얻는다.
-private fun readXmlText(document: String): String = buildString {
+private fun readXmlText(
+    // XML 태그를 해석해 일반 텍스트로 추출할 허가사항 문서 원문
+    document: String,
+): String = buildString {
     // 허가사항 XML에서 태그와 본문 텍스트를 읽는 파서.
     val parser = Xml.newPullParser().apply { setInput(StringReader(document)) }
     while (parser.eventType != XmlPullParser.END_DOCUMENT) {

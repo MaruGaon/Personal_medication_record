@@ -17,7 +17,14 @@ import com.example.personal_medication_record.R
 
 // 갤러리 이미지 OCR을 진행하는 동안 처리 상태를 보여 주고 실패하면 닫기 또는 다른 이미지 선택을 제공한다.
 @Composable
-internal fun MedicationImageRecognitionDialog(state: MedicationCameraUiState, onClose: () -> Unit, onPickAgain: () -> Unit) {
+internal fun MedicationImageRecognitionDialog(
+    // 선택 이미지 OCR 처리 중 여부, 안내 문구, 오류 메시지를 담은 상태
+    state: MedicationCameraUiState,
+    // 취소·닫기 버튼이나 바깥 터치로 다이얼로그를 닫고 세션을 정리하는 콜백
+    onClose: () -> Unit,
+    // 인식 실패 후 '다른 이미지 선택' 버튼을 눌렀을 때 사진 선택기를 다시 여는 콜백
+    onPickAgain: () -> Unit,
+) {
     AlertDialog(onDismissRequest = onClose,
         modifier = Modifier.testTag("medication_image_recognition_dialog"),
         title = { Text(if (state.isProcessingSelectedImage) stringResource(R.string.ocr_image_progress_title) else stringResource(R.string.ocr_image_result_title)) },

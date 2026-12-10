@@ -51,8 +51,11 @@ import com.example.personal_medication_record.R
 // 검색 탭에서 이름 검색과 특징 검색 카드를 표시하고 카드 전체의 클릭을 각각 연결한다.
 @Composable
 fun SearchScreen(
+    // '이름으로 검색' 카드를 눌렀을 때 약 이름 검색 다이얼로그를 여는 콜백
     onSearchByName: () -> Unit,
+    // '특징으로 검색' 카드를 눌렀을 때 낱알 특징 검색 화면으로 이동하는 콜백
     onSearchByAppearance: () -> Unit,
+    // 외부(Scaffold 패딩 등)에서 전달하는 레이아웃 Modifier
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(modifier.fillMaxSize().background(Color(0xFFF7F9FC))
@@ -81,10 +84,15 @@ fun SearchScreen(
 // 검색 방식 하나의 그림·제목·안내·버튼 모양을 그린다.
 @Composable
 private fun SearchMethodCard(
+    // 특징 검색 카드인지 여부(true: 특징 검색 스타일·문구, false: 이름 검색 스타일·문구)
     appearance: Boolean,
+    // 화면 너비가 좁아 여백·글자 크기를 줄여야 하는지 여부
     compact: Boolean,
+    // 카드에 보장할 최소 세로 높이(dp)
     minimumHeight: androidx.compose.ui.unit.Dp,
+    // 카드 전체를 탭했을 때 해당 검색 방식을 실행하는 콜백
     onClick: () -> Unit,
+    // 카드 너비·높이 등 레이아웃을 지정하는 Modifier
     modifier: Modifier,
 ) {
     // 강조
@@ -122,7 +130,12 @@ private fun SearchMethodCard(
 
 // 검색 방식 버튼에 사용하는 돋보기나 필터 아이콘을 그린다.
 @Composable
-private fun SearchActionIcon(appearance: Boolean, modifier: Modifier) {
+private fun SearchActionIcon(
+    // 특징 검색 아이콘인지 여부(true: 필터 슬라이더 아이콘, false: 돋보기 아이콘)
+    appearance: Boolean,
+    // 아이콘 크기를 지정하는 Modifier
+    modifier: Modifier,
+) {
     Canvas(modifier) {
         // 선
         val stroke = size.minDimension * .1f
@@ -146,7 +159,12 @@ private fun SearchActionIcon(appearance: Boolean, modifier: Modifier) {
 /** 크기별로 선명하게 표시되는 그라데이션 약/돋보기 일러스트. */
 // 검색 카드의 약·돋보기 또는 여러 낱알 일러스트를 그린다.
 @Composable
-private fun MedicationSearchArtwork(appearance: Boolean, modifier: Modifier) {
+private fun MedicationSearchArtwork(
+    // 특징 검색 일러스트인지 여부(true: 여러 낱알 조합, false: 캡슐과 돋보기)
+    appearance: Boolean,
+    // 일러스트 영역 크기를 지정하는 Modifier
+    modifier: Modifier,
+) {
     Canvas(modifier) {
         // 간선
         val edge = size.minDimension
@@ -176,7 +194,16 @@ private fun MedicationSearchArtwork(appearance: Boolean, modifier: Modifier) {
 }
 
 // 검색 카드 일러스트에 사용할 캡슐 모양을 Canvas에 그린다.
-private fun DrawScope.capsule(center: Offset, width: Float, height: Float, angle: Float) {
+private fun DrawScope.capsule(
+    // 캡슐을 배치할 Canvas 중심 좌표
+    center: Offset,
+    // 캡슐의 가로 폭(px)
+    width: Float,
+    // 캡슐의 세로 높이(px)
+    height: Float,
+    // 캡슐을 회전시킬 각도(도)
+    angle: Float,
+) {
     rotate(angle, center) {
         // 원본
         val origin = Offset(center.x - width / 2, center.y - height / 2)
@@ -194,7 +221,16 @@ private fun DrawScope.capsule(center: Offset, width: Float, height: Float, angle
 }
 
 // 검색 카드 일러스트에 사용할 정제 모양을 Canvas에 그린다.
-private fun DrawScope.tablet(center: Offset, dimensions: Size, color: Color, angle: Float) {
+private fun DrawScope.tablet(
+    // 정제를 배치할 Canvas 중심 좌표
+    center: Offset,
+    // 정제의 가로·세로 크기(px)
+    dimensions: Size,
+    // 정제 그라데이션에 사용할 기본 색상
+    color: Color,
+    // 정제를 회전시킬 각도(도)
+    angle: Float,
+) {
     rotate(angle, center) {
         // 원본
         val origin = Offset(center.x - dimensions.width / 2, center.y - dimensions.height / 2)

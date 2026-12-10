@@ -17,8 +17,11 @@ import com.example.personal_medication_record.ui.home.HomeViewModel
 // 앱 실행 시 Home·History ViewModel의 상태와 이벤트를 Compose 화면에 연결하고 화면 복귀를 처리한다.
 @Composable
 fun MedicationRoot(
+    // 홈 화면의 날짜·복약 목록 상태와 액션을 관리하는 Hilt ViewModel
     homeViewModel: HomeViewModel,
+    // 기록 화면의 월별 달력·통계·최근 복용 기록을 관리하는 Hilt ViewModel
     historyViewModel: HistoryViewModel,
+    // 알림 권한이 해제됐을 때 홈 상단에 표시할 안내 배너 슬롯
     reminderPermissionNotice: (@Composable () -> Unit)? = null,
 ) {
     // 홈

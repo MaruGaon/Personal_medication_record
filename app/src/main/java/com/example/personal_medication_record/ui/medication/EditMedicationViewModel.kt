@@ -50,7 +50,14 @@ internal class EditMedicationViewModel @Inject constructor(
     private var loading: Job? = null
 
     // 약 수정 화면 진입이나 재시도에서 선택한 회차의 현재 복약 설정을 불러온다.
-    fun load(sessionId: String, recordId: Long, retry: Boolean = false) {
+    fun load(
+        // 화면 진입 단위별로 로딩·저장 상태를 구분하는 세션 ID
+        sessionId: String,
+        // 기존 설정을 조회할 복약 회차(레코드) ID
+        recordId: Long,
+        // 조회 실패 후 재시도 버튼으로 강제 재조회할지 여부
+        retry: Boolean = false,
+    ) {
         if (mutableState.value.sessionId == sessionId && !retry) return
         if (mutableState.value.isSaving) return
         loading?.cancel()
@@ -71,7 +78,14 @@ internal class EditMedicationViewModel @Inject constructor(
     }
 
     // 수정 양식을 검증한 뒤 기존 이력을 보존하는 Repository 저장 흐름을 호출한다.
-    fun save(sessionId: String, recordId: Long, form: MedicationForm) {
+    fun save(
+        // 중복 저장을 막고 현재 편집 세션을 식별하는 세션 ID
+        sessionId: String,
+        // 수정할 대상 복약 회차(레코드) ID
+        recordId: Long,
+        // 검증이 완료되어 DB에 반영할 수정 복약 양식
+        form: MedicationForm,
+    ) {
         // 변경 전에 읽은 현재 화면 상태
         val current = mutableState.value
         if (current.sessionId != sessionId || current.details == null || current.isSaving || current.isSaved) return
@@ -91,7 +105,10 @@ internal class EditMedicationViewModel @Inject constructor(
     }
 
     // 수정 화면이 성공을 처리하고 홈으로 이동한 뒤 같은 성공 이벤트를 재사용하지 않게 한다.
-    fun consumeSuccess(sessionId: String) {
+    fun consumeSuccess(
+        // 저장 완료 이벤트를 소비할 대상 편집 세션 ID
+        sessionId: String,
+    ) {
         // 변경 전에 읽은 현재 화면 상태
         val current = mutableState.value
         if (current.sessionId == sessionId) mutableState.value = current.copy(successDelivered = true)

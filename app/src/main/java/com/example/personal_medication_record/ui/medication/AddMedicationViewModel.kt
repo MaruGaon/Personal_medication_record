@@ -42,7 +42,12 @@ internal class AddMedicationViewModel @Inject constructor(
     val state = mutableState.asStateFlow()
 
     // 약 추가 버튼이 보낸 양식을 검증하고 Room에 저장한다. 성공한 묶음 ID나 실패 메시지를 해당 입력 세션에 반환한다.
-    fun save(sessionId: String, form: MedicationForm) {
+    fun save(
+        // 중복 저장과 화면 세션별 상태 구분에 사용하는 고유 세션 ID
+        sessionId: String,
+        // 검증이 완료되어 Room에 등록할 복약 입력 양식
+        form: MedicationForm,
+    ) {
         // 변경 전에 읽은 현재 화면 상태
         val current = mutableState.value
         if (current.isSaving || (current.sessionId == sessionId && current.savedGroupId != null)) return
@@ -73,7 +78,12 @@ internal class AddMedicationViewModel @Inject constructor(
 
     /** 성공 콜백은 한 번만 전달하되 완료 ID는 남겨 같은 폼의 재저장을 막는다. */
     // Compose가 저장 성공을 화면 이동에 사용한 뒤 같은 완료 이벤트가 다시 전달되지 않게 처리한다.
-    fun consumeSuccess(sessionId: String, groupId: Long) {
+    fun consumeSuccess(
+        // 저장 완료 이벤트를 소비할 대상 입력 세션 ID
+        sessionId: String,
+        // 저장에 성공해 반환받은 약 묶음 ID
+        groupId: Long,
+    ) {
         // 변경 전에 읽은 현재 화면 상태
         val current = mutableState.value
         if (current.sessionId == sessionId && current.savedGroupId == groupId) {

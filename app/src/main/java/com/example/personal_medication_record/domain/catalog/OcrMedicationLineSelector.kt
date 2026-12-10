@@ -16,7 +16,10 @@ object OcrMedicationLineSelector {
         .map { (wrong, correct) -> Regex("$wrong(?=\\s*(?:$|[0-9(]|\\.{2,}|…|⋯))") to correct }
 
     // OCR 문서의 줄 위치와 제형을 이용해 약품 검색에 넘길 줄과 검색어를 만든다.
-    fun select(document: RecognizedDocument): List<MedicationSearchLine> {
+    fun select(
+        // 줄별 문자열과 위치 경계가 담긴 OCR 인식 문서
+        document: RecognizedDocument,
+    ): List<MedicationSearchLine> {
         // 후보를 비교할 때 먼저 확인하는 기준 문자열이나 위치
         val anchors = document.lines.filter { isTitle(it) }
         return document.lines.mapNotNull { line ->
@@ -37,13 +40,21 @@ object OcrMedicationLineSelector {
     }
 
     // OCR 줄이 약 이름의 제형을 가진 제목 줄인지 판단한다. 설명 키워드 앞에 제품명이 있으면 허용한다.
-    private fun isTitle(line: OcrLine): Boolean {
+    private fun isTitle(
+        // 약 이름 제목 줄인지 판정할 OCR 한 줄 정보
+        line: OcrLine,
+    ): Boolean {
         val beforeExplanation = explanations.find(line.text)?.let { line.text.substring(0, it.range.first) } ?: line.text
         return beforeExplanation.isNotBlank() && OcrDrugNameFilter.hasDosageForm(beforeExplanation)
     }
 
     // 정상 인식한 약 이름 줄을 기준으로 위치와 크기가 비슷한 줄을 보정 후보로 판단한다.
-    private fun sameColumnAndSize(anchorLine: OcrLine, candidateLine: OcrLine): Boolean {
+    private fun sameColumnAndSize(
+        // 열 위치와 글자 크기의 비교 기준이 되는 정상 약 이름 줄
+        anchorLine: OcrLine,
+        // 제형 오타 보정 대상으로 검토할 후보 OCR 줄
+        candidateLine: OcrLine,
+    ): Boolean {
         // 보정 후보 줄의 위치·크기를 비교할 신뢰할 만한 제품명 줄.
         val anchor = anchorLine.bounds ?: return false
         // 제품명 줄로 보정할지 검사 중인 OCR 줄.

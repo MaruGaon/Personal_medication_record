@@ -64,9 +64,13 @@ import kotlinx.coroutines.launch
 // 약 추가 화면의 입력 초안, 자동완성, 카메라·이미지 OCR과 DB 저장 이벤트를 연결한다.
 @Composable
 fun AddMedicationScreen(
+    // 뒤로가기 버튼이나 시스템 뒤로가기로 약 추가 화면을 닫는 콜백
     onBack: () -> Unit,
+    // DB 저장에 성공한 뒤 등록 완료된 복약 폼을 상위에 알리는 콜백
     onAddMedication: (MedicationForm) -> Unit,
+    // 외부(Scaffold 패딩 등)에서 전달하는 레이아웃 Modifier
     modifier: Modifier = Modifier,
+    // 화면 진입 시 초기 입력값으로 사용할 복약 초안 상태
     initialUiState: AddMedicationUiState = AddMedicationUiState(),
 ) {
     // 편집 중이며 아직 저장되지 않은 복약 입력값
@@ -111,22 +115,39 @@ fun AddMedicationScreen(
 // 약 추가와 수정이 공유하는 양식을 그린다. 포커스, 자동완성 후보, 세로 스크롤 및 저장 버튼 상태를 연결한다.
 @Composable
 fun AddMedicationContent(
+    // 현재 입력 중인 약 이름, 복용 일수, 요일, 시간, 구성 약 초안 상태
     uiState: AddMedicationUiState,
+    // 사용자가 입력 필드를 바꿀 때마다 갱신된 초안 상태를 상위에 반영하는 콜백
     onUiStateChanged: (AddMedicationUiState) -> Unit,
+    // 상단 뒤로가기 버튼으로 현재 추가·수정 화면을 닫는 콜백
     onBack: () -> Unit,
+    // 하단 '추가' 또는 '수정' 버튼 클릭 시 검증이 끝난 폼 데이터를 저장 계층으로 전달하는 콜백
     onAddMedication: (MedicationForm) -> Unit,
+    // 외부(Scaffold 패딩 등)에서 전달하는 레이아웃 Modifier
     modifier: Modifier = Modifier,
+    // 상단 카메라 아이콘 클릭 시 실시간 OCR 스캐너를 여는 콜백
     onCameraClick: () -> Unit = {},
+    // 카메라·갤러리 OCR 버튼 활성화 여부(수정 화면이거나 저장·인식 중이면 false)
     cameraEnabled: Boolean = true,
+    // 현재 진행 중인 OCR 인식 상태 및 결과 배너 표시용 상태(수정 화면이면 null)
     recognitionStatus: MedicationCameraUiState? = null,
+    // 상단 갤러리 아이콘 클릭 시 사진 선택기를 여는 콜백
     onImageClick: () -> Unit = {},
+    // 포커스된 구성 약 입력란 아래에 띄울 로컬 약품 사전 자동완성 후보 상태
     nameSuggestions: MedicationNameSuggestionsState = MedicationNameSuggestionsState(),
+    // 구성 약 입력란의 (필드 ID, 입력 문자열)이 바뀔 때 자동완성 조회를 요청하는 콜백
     onNameQueryChanged: (Int?, String) -> Unit = { _, _ -> },
+    // DB 저장 트랜잭션이 진행 중인지 여부(true면 터치·뒤로가기 차단 및 로딩 표시)
     isSaving: Boolean = false,
+    // 저장 실패 시 하단에 표시할 오류 메시지(오류가 없으면 null)
     saveError: String? = null,
+    // 약 수정 모드 여부(false면 신규 약 추가, true면 기존 약 수정)
     isEditing: Boolean = false,
+    // 수정 대상 약이 '계속 복용'으로 등록되어 있는지 여부
     isOngoingEdit: Boolean = false,
+    // 수정 대상 약의 현재 남아 있는 예정 회차 수(남은 분량 안내 및 상한·차감 검증용)
     existingRemainingCount: Int = 0,
+    // 수정 대상 약에 기존 등록된 총 복용 일수(추가 가능 최대 일수 계산용)
     existingSupplyDays: Int? = null,
 ) {
     // 스캔 활성화

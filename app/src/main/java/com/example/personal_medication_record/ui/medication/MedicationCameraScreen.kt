@@ -88,12 +88,19 @@ import java.util.concurrent.Executors
 // 카메라 OCR 팝업에서 권한, CameraX 미리보기, 프레임 분석과 닫기 동작을 연결한다.
 @Composable
 internal fun MedicationCameraDialog(
+    // 현재 실시간 카메라 OCR 진행·오류·인식 상태
     state: MedicationCameraUiState,
+    // 프레임 분석기가 새 프레임을 OCR에 전달해도 되는지 확인하는 콜백
     canAnalyze: () -> Boolean,
+    // 안정화된 카메라 프레임을 OCR 분석으로 넘기는 콜백
     onFrame: (CapturedMedicationImage) -> Unit,
+    // 닫기 버튼이나 뒤로가기로 카메라 팝업을 종료하는 콜백
     onClose: () -> Unit,
+    // 카메라 프레임 읽기·변환에 실패했을 때 안내를 갱신하는 콜백
     onFrameError: () -> Unit,
+    // 카메라가 화면에서 해제될 때 진행 중인 OCR 세션을 정리하는 콜백
     onCameraDetached: () -> Unit,
+    // 흔들림 이후 다시 안정화된 프레임을 기다릴 때 안내 문구를 갱신하는 콜백
     onAwaitingStability: () -> Unit = {},
 ) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(
@@ -250,15 +257,25 @@ internal fun MedicationCameraDialog(
 // 카메라 미리보기 위에 가이드, 처리 안내, 인식 실패 및 닫기 버튼을 표시한다.
 @Composable
 internal fun MedicationCameraContent(
+    // 가이드 하단 안내 문구 결정에 사용하는 현재 OCR 상태
     state: MedicationCameraUiState,
+    // 기기의 카메라 권한이 허용되어 있는지 여부
     permissionGranted: Boolean,
+    // CameraX 미리보기와 분석기 바인딩이 완료되어 준비되었는지 여부
     cameraReady: Boolean,
+    // 카메라 시작 실패 시 표시할 오류 메시지(정상 시 null)
     cameraError: String?,
+    // 상단 닫기 버튼 클릭 시 카메라 화면을 닫는 콜백
     onClose: () -> Unit,
+    // 권한 안내 화면에서 권한 요청 또는 앱 설정 이동 버튼을 눌렀을 때 호출하는 콜백
     onPermission: () -> Unit = {},
+    // 카메라 오류 화면에서 재시도 버튼을 눌렀을 때 호출하는 콜백
     onRetry: () -> Unit = {},
+    // 권한 요청 버튼에 표시할 문구(권한 허용 / 설정 열기)
     permissionActionLabel: String = stringResource(R.string.camera_permission_allow),
+    // 카메라 미리보기 영역의 실제 픽셀 크기가 바뀔 때 전달하는 콜백
     onPreviewSize: (IntSize) -> Unit = {},
+    // 권한이 허용되었을 때 배경에 배치할 카메라 미리보기 Composable 슬롯
     preview: @Composable (Modifier) -> Unit = {},
 ) {
     Box(Modifier.fillMaxSize().background(Color(0xFF101827)).testTag("medication_camera_screen")) {
@@ -338,7 +355,10 @@ internal fun MedicationCameraContent(
 
 // OCR 영역의 네 모서리를 카메라 미리보기 위에 그린다.
 @Composable
-private fun MedicationScanGuide(modifier: Modifier) {
+private fun MedicationScanGuide(
+    // 미리보기 전체 영역을 채우기 위해 전달하는 레이아웃 Modifier
+    modifier: Modifier,
+) {
     Canvas(modifier) {
         // 카메라 가이드의 실제 Canvas 왼쪽 경계.
         val left = size.width * ScanGuide.LEFT; /* 현재 UI 배치에서 사용하는 위쪽 */ val top = size.height * ScanGuide.TOP

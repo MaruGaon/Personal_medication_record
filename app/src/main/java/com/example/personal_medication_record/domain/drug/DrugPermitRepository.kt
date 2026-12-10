@@ -5,13 +5,21 @@ import com.example.personal_medication_record.domain.network.ApiResult
 interface DrugPermitRepository {
     // 검색 ViewModel에서 제품명으로 허가정보 페이지를 가져오는 계약이다.
     suspend fun searchByName(
+        // 식약처 허가정보 API에 조회할 제품명 검색어
         itemName: String,
+        // 조회할 결과 페이지 번호(1부터 시작)
         pageNo: Int = 1,
+        // 한 페이지당 요청할 최대 결과 항목 수
         numOfRows: Int = 3,
     ): ApiResult<DrugPermitPage>
 
     // 제품을 이미 선택한 경우 품목코드가 같은 허가 상세를 찾는 계약이다.
-    suspend fun findSelected(itemName: String, itemSeq: String): ApiResult<DrugPermitPage>
+    suspend fun findSelected(
+        // API 조회 조건으로 전달할 선택한 제품의 공식 제품명
+        itemName: String,
+        // 조회 결과 중 정확히 일치하는 항목을 고를 식약처 품목기준코드
+        itemSeq: String,
+    ): ApiResult<DrugPermitPage>
 }
 
 data class DrugPermitPage(

@@ -37,9 +37,13 @@ import com.example.personal_medication_record.R
 // 앱 필수·선택 접근 권한을 안내하고, 확인 클릭 시 시스템 권한 요청을 시작하는 화면.
 @Composable
 internal fun PermissionGuideScreen(
+    // 필수 권한이 거부되어 앱 종료 안내 팝업을 띄울지 여부
     showDeniedDialog: Boolean,
+    // 하단 '확인' 버튼을 눌렀을 때 시스템 권한 요청 흐름을 시작하는 콜백
     onConfirm: () -> Unit,
+    // 뒤로가기 또는 필수 권한 거부 팝업 확인 시 앱을 종료하는 콜백
     onExitApp: () -> Unit,
+    // 화면 루트 레이아웃에 적용할 Modifier
     modifier: Modifier = Modifier,
 ) {
     // 권한 안내 화면에서 뒤로가기를 누르면 필수 권한 없이 진입하지 않고 앱을 종료한다.
@@ -180,9 +184,13 @@ internal fun PermissionGuideScreen(
 // 개별 접근 권한의 이름과 사용 목적을 2열 형태로 배치한다.
 @Composable
 private fun PermissionGuideRow(
+    // 왼쪽 열에 표시할 권한 이름(예: 알림, 알람 및 리마인더, 카메라)
     name: String,
+    // 오른쪽 열에 표시할 해당 권한의 사용 목적 설명
     description: String,
+    // 권한 이름에 적용할 기본 진한 글자색
     inkPrimary: Color,
+    // 권한 설명 문구에 적용할 보조 회색 글자색
     inkSecondary: Color,
 ) {
     Row(modifier = Modifier.fillMaxWidth()) {

@@ -64,12 +64,19 @@ data class DateSelectorScrollRequest(/* DB 조회와 화면 날짜 선택에 쓰
 // 홈 날짜를 좌우로 스크롤하고 선택일을 강조한다. 상위 화면이 지정한 날짜로 스크롤하는 요청도 처리한다.
 @Composable
 fun DateSelector(
+    // 가로 날짜 줄에 순서대로 표시할 날짜 항목 목록
     dates: List<DateSelectorItem>,
+    // 현재 선택된 날짜를 강조 표시하기 위한 날짜 키(yyyy-MM-dd)
     selectedDateKey: String,
+    // 사용자가 날짜 항목을 탭했을 때 선택된 날짜를 전달하는 콜백
     onDateSelected: (DateSelectorItem) -> Unit,
+    // 외부에서 전달하는 레이아웃 Modifier
     modifier: Modifier = Modifier,
+    // 특정 날짜 위치로 자동 스크롤하기 위한 일회성 스크롤 요청
     scrollRequest: DateSelectorScrollRequest? = null,
+    // 자동 스크롤 요청 처리가 완료되었음을 상위에 알리는 콜백
     onScrollRequestHandled: (DateSelectorScrollRequest) -> Unit = {},
+    // 오늘 날짜 테두리 강조를 표시하기 위한 기기 기준 오늘 날짜 키(yyyy-MM-dd)
     todayDateKey: String? = null,
 ) {
     // 초기 선택한 인덱스
@@ -133,10 +140,15 @@ fun DateSelector(
 // 날짜 줄의 한 항목에 요일·날짜·선택 상태와 탭 동작을 연결한다.
 @Composable
 private fun DateItem(
+    // 이 항목에 표시할 날짜 정보(날짜 키, 요일, 일자)
     date: DateSelectorItem,
+    // 현재 선택된 날짜인지 여부
     selected: Boolean,
+    // 기기 기준 오늘 날짜인지 여부
     isToday: Boolean,
+    // 날짜 항목을 탭했을 때 호출하는 콜백
     onClick: () -> Unit,
+    // 항목 너비 등 레이아웃을 지정하는 Modifier
     modifier: Modifier = Modifier,
 ) {
     // 홈에서 선택된 날짜의 글자와 원형 배경에 쓰는 강조색.

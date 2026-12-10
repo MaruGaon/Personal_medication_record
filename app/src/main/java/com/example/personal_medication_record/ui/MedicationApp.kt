@@ -57,28 +57,51 @@ private enum class SearchPage { NAME, APPEARANCE }
 // 하단 탭과 약 추가·수정, 검색 팝업 및 상세 화면 사이의 이동 상태를 관리한다.
 @Composable
 fun MedicationApp(
+    // 홈 탭에 전달할 날짜·약 목록·로딩·오류 UI 상태
     uiState: HomeUiState,
+    // 홈 가로 날짜 줄에서 날짜를 선택했을 때 호출하는 콜백
     onDateSelected: (DateSelectorItem) -> Unit,
+    // 약 추가 화면에서 저장이 완료됐을 때 입력 폼 결과를 전달하는 콜백
     onAddMedication: (MedicationForm) -> Unit,
+    // 홈에서 약 삭제를 확정했을 때 삭제 대상 카드 ID를 전달하는 콜백
     onDeleteMedication: (String) -> Unit,
+    // 최상위 Scaffold에 적용할 레이아웃 Modifier
     modifier: Modifier = Modifier,
+    // 홈 복약 상세 팝업에서 약 수정 화면으로 진입할 때 선택 카드를 알리는 콜백
     onEditMedication: (MedicationUiItem) -> Unit = {},
+    // 하단 탭(검색·홈·기록)이 전환됐을 때 선택된 탭을 알리는 콜백
     onDestinationSelected: (MainTab) -> Unit = {},
+    // 기록 탭에 표시할 월별 캘린더·통계·최근 복용 목록 상태
     historyUiState: HistoryUiState = HistoryUiState(HistoryMonth.current()),
+    // 기록 탭에서 이전·다음 달로 이동했을 때 선택 연월을 전달하는 콜백
     onHistoryMonthChanged: (HistoryMonth) -> Unit = {},
+    // 홈 목록 조회 실패 시 재시도를 요청하는 콜백
     onHomeRetry: () -> Unit = {},
+    // 동작 오류나 안내 메시지를 표시할 스낵바 호스트 상태
     snackbarHostState: SnackbarHostState? = null,
+    // 홈 약 카드의 복용 완료/미복용 상태를 전환할 때 호출하는 콜백
     onTakenChanged: ((MedicationUiItem, Boolean) -> Unit)? = null,
+    // 홈 상단 '오늘' 버튼을 눌렀을 때 오늘 날짜로 이동하는 콜백
     onTodayClick: (() -> Unit)? = null,
+    // 홈 날짜 줄의 스크롤 요청 처리가 끝났음을 알리는 콜백
     onDateScrollRequestHandled: (DateSelectorScrollRequest) -> Unit = {},
+    // 약 수정 저장이 완료된 뒤 홈 목록과 날짜 경계를 갱신하는 콜백
     onMedicationUpdated: () -> Unit = {},
+    // 기록 탭 조회 실패 시 재시도를 요청하는 콜백
     onHistoryRetry: () -> Unit = {},
+    // 기록 탭의 최근 복용 기록 항목을 눌렀을 때 홈의 해당 날짜·카드로 이동하는 콜백
     onHistoryRecordSelected: (HistoryIntakeItem) -> Unit = {},
+    // 기록 탭에서 요청한 홈 카드 스크롤 처리가 끝났음을 알리는 콜백
     onRecordScrollRequestHandled: (HomeRecordScrollRequest) -> Unit = {},
+    // 홈 상단에 표시할 알림·정확한 알람 권한 안내 배너 슬롯
     reminderPermissionNotice: (@Composable () -> Unit)? = null,
+    // 홈 달력 다이얼로그에서 날짜를 직접 골랐을 때 호출하는 콜백
     onDatePicked: (DateSelectorItem) -> Unit = onDateSelected,
+    // 기록 탭 캘린더에서 날짜를 탭했을 때 홈의 해당 날짜로 이동하는 콜백
     onHistoryDateSelected: ((String) -> Unit)? = null,
+    // 복약 상세 팝업에서 recordId로 첫 복용일·남은 기간을 조회하는 비동기 함수
     loadMedicationScheduleDetails: (suspend (Long) -> MedicationScheduleDetails)? = null,
+    // 복약 상세 팝업의 구성 약 중 약품 사전에 존재하는 약을 조회하는 비동기 함수
     findSearchableMedicines: (suspend (List<String>) -> Map<String, MedicationDetailSearchTarget>)? = null,
 ) {
     // 약 추가 화면이 열려 있는지 여부

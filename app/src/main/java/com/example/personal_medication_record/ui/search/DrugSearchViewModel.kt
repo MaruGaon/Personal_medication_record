@@ -57,7 +57,10 @@ internal class DrugSearchViewModel @Inject constructor(
     }
 
     // 낱알 특징 검색의 표에서 필요한 약 사진이나 마크를 썸네일 로더에서 가져온다.
-    suspend fun loadPhoto(url: String) = photos.load(url)
+    suspend fun loadPhoto(
+        // 다운로드하거나 캐시에서 불러올 낱알 사진·마크 이미지 URL
+        url: String,
+    ) = photos.load(url)
 }
 
 /** 허가정보 API 조회에 사용하는 약 이름과 선택 품목코드 쌍. */
@@ -105,7 +108,12 @@ internal class SearchPager<Q, R : Any>(
     private var loadJob: Job? = null
 
     // 검색 화면이 페이지를 열거나 재시도할 때 사용한다. 같은 검색의 페이지 캐시를 확인한 뒤 필요하면 이전 요청을 취소하고 새 조회를 시작한다.
-    fun load(request: SearchRequest<Q>, retry: Boolean = false) {
+    fun load(
+        // 실행할 검색 세션 ID, 검색 조건, 페이지 번호를 묶은 요청 객체
+        request: SearchRequest<Q>,
+        // 이전과 동일한 요청이어도 캐시를 무시하고 강제 재조회할지 여부
+        retry: Boolean = false,
+    ) {
         // 직전 조회와 같으면 화면이 재생성되어도 요청을 중복 실행하지 않는다.
         val previous = mutableState.value.request
         if (!retry && previous == request) return
@@ -127,7 +135,10 @@ internal class SearchPager<Q, R : Any>(
     }
 
     // 검색 결과를 닫으면 해당 세션의 진행 중 조회와 저장한 페이지를 정리한다.
-    fun close(sessionId: String) {
+    fun close(
+        // 정리할 대상 검색 세션의 고유 식별자
+        sessionId: String,
+    ) {
         if (mutableState.value.request?.sessionId != sessionId) return
         loadJob?.cancel()
         loadJob = null

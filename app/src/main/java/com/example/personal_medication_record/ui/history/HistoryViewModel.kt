@@ -133,7 +133,10 @@ class HistoryViewModel @Inject constructor(
             medicationLists = HistoryMedicationLists(isLoading = true)))
 
     // 캘린더 월 이동 버튼에서 받은 연월을 저장해 해당 월의 Room 조회를 갱신한다.
-    fun selectMonth(month: HistoryMonth) { savedState["history_selected_month"] = month.key() }
+    fun selectMonth(
+        // 새로 표시할 기록 캘린더의 연월
+        month: HistoryMonth,
+    ) { savedState["history_selected_month"] = month.key() }
 
     // 앱 복귀 시 날짜 변경 여부를 확인해 월별 조회 기준일과 다음 자정 대기를 갱신한다.
     fun refreshDate() { dateRefresh.value++ }
@@ -158,10 +161,16 @@ private data class RecentIntakesState(
 private fun HistoryMonth.key(): String = String.format(Locale.ROOT, "%04d-%02d", year, month)
 
 // 복원한 연월 키를 기록 화면이 사용하는 월 모델로 바꾼다.
-private fun historyMonth(key: String): HistoryMonth = HistoryMonth(key.substring(0, 4).toInt(), key.substring(5, 7).toInt())
+private fun historyMonth(
+    // SavedStateHandle에 저장된 연월 문자열 키(yyyy-MM)
+    key: String,
+): HistoryMonth = HistoryMonth(key.substring(0, 4).toInt(), key.substring(5, 7).toInt())
 
 // 최근 기록에서 사용할 이름·용량·예정 시간·실제 완료 시간 문구를 만든다.
-private fun MedicationOccurrence.toHistoryItem(context: Context): HistoryIntakeItem {
+private fun MedicationOccurrence.toHistoryItem(
+    // 날짜·시각·단위 문자열 리소스를 불러올 안드로이드 컨텍스트
+    context: Context,
+): HistoryIntakeItem {
     // 해석한 날짜
     val parsedDate = requireNotNull(SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply { isLenient = false }.parse(date))
     return HistoryIntakeItem(key, name,

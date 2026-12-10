@@ -49,7 +49,9 @@ data class MedicationOcrResult(/* 약 이름 인식에서 사용하는 약 목�
 /** 저장된 유효한 선택을 우선 복원하고, 후보가 하나인 그룹만 기본 선택한다. */
 // 후보 팝업에서 전에 고른 유효한 품목을 복원하거나 후보가 하나일 때 기본 선택을 적용한다.
 internal fun candidateSelections(
+    // 선택을 계산할 OCR 약 이름 후보 그룹 목록
     groups: List<MedicationCandidateGroup>,
+    // 복원 시 우선 유지할 기존 그룹 ID별 선택 품목코드 맵
     previous: Map<String, String> = emptyMap(),
 ): Map<String, String> = groups.mapNotNull { group ->
     // 현재 사용자가 선택한 항목
@@ -223,7 +225,12 @@ class MedicationCameraViewModel(
     }.also { ocrPreparation = it }
 
     // 실제 이미지를 ML Kit 입력으로 만들기 전에 인식기 준비가 성공했는지 확인한다.
-    private suspend fun awaitOcrPreparation(token: Long, selectedImage: Boolean): Boolean {
+    private suspend fun awaitOcrPreparation(
+        // 요청 시작 시점의 세션 번호(세션 변경 시 실패 상태 반영을 무시)
+        token: Long,
+        // 갤러리 선택 이미지 분석 흐름인지 여부(false면 실시간 카메라 스캔)
+        selectedImage: Boolean,
+    ): Boolean {
         if (prepareOcr().await()) return true
         if (token != session) return false
 
@@ -251,7 +258,10 @@ class MedicationCameraViewModel(
     }
 
     // OCR 화면 상태를 갱신하고 후보·선택·스캔 관련 복원 값을 SavedStateHandle에 기록한다.
-    private fun update(value: MedicationCameraUiState) {
+    private fun update(
+        // 화면에 게시하고 SavedStateHandle에 동기화할 새 카메라·OCR 상태
+        value: MedicationCameraUiState,
+    ) {
         // 제외한 후보 그룹을 뺀 뒤 선택 화면에 남은 약 목록.
         val remaining = value.groups.map { it.id }.toSet()
         state.value.groups.filterNot { it.id in remaining }.forEach { saved.remove<String>("choice:${it.id}") }
@@ -276,13 +286,19 @@ class MedicationCameraViewModel(
     }
 
     // 약 추가에서 고른 갤러리 URI를 OCR 이미지 로더에 넘긴다.
-    fun analyzeSelectedImage(uri: Uri) {
+    fun analyzeSelectedImage(
+        // 갤러리 사진 선택기에서 사용자가 고른 이미지 URI
+        uri: Uri,
+    ) {
         analyzeSelectedImage { checkNotNull(imageLoader).load(uri) }
     }
 
     /** A still image is one observation, not ten duplicate camera frames. */
     // 갤러리 이미지에서 방향별 OCR 점수를 비교하고 가장 잘 읽힌 방향의 약품 후보를 제공한다.
-    fun analyzeSelectedImage(load: () -> CapturedMedicationImage) {
+    fun analyzeSelectedImage(
+        // IO 스레드에서 OCR 대상 이미지를 불러오는 람다
+        load: () -> CapturedMedicationImage,
+    ) {
         if (state.value.isBusy || !viewModelScope.isActive) return
         session++
         cancelProcessing()
@@ -369,7 +385,10 @@ class MedicationCameraViewModel(
     }
 
     // 카메라에서 받은 이미지의 OCR 작업을 시작하거나 병렬 한도가 찬 경우 최신 대기 프레임을 보관한다.
-    fun analyzeFrame(image: CapturedMedicationImage) {
+    fun analyzeFrame(
+        // CameraX 분석기가 전달한 가이드 크롭 카메라 프레임 이미지
+        image: CapturedMedicationImage,
+    ) {
         if (!canAnalyzeFrame() || !viewModelScope.isActive) { image.close(); return }
         if (frameWork.size >= ScanProcessing.MAX_PARALLEL_FRAMES) {
             pendingFrame?.close()
@@ -380,7 +399,10 @@ class MedicationCameraViewModel(
     }
 
     // 프레임 하나를 병렬 작업 목록에 추가하고 완료 결과를 수신 순서대로 합칠 수 있게 표시한다.
-    private fun startFrame(image: CapturedMedicationImage) {
+    private fun startFrame(
+        // 병렬 OCR 작업 슬롯에 등록해 분석할 카메라 프레임 이미지
+        image: CapturedMedicationImage,
+    ) {
         // 이 OCR 작업이 시작될 당시의 세션 번호.
         val token = session
         // 이미지와 자원 소유권을 추적하는 한 프레임 처리 단위.
@@ -420,7 +442,14 @@ class MedicationCameraViewModel(
     }
 
     // 프레임 또는 갤러리 이미지 한 장을 OCR하고 약 이름 줄을 골라 사전 후보로 변환한다.
-    private suspend fun recognizeFrame(work: FrameWork, token: Long, selectedImage: Boolean = false): FrameResult {
+    private suspend fun recognizeFrame(
+        // OCR 대상 이미지와 진행 단계를 보유한 프레임 작업 단위
+        work: FrameWork,
+        // 작업 시작 시점의 세션 번호(구 세션 결과 무시용)
+        token: Long,
+        // 갤러리 선택 이미지 분석인지 여부(true면 방향 점수 계산 및 갤러리 진행 상태 갱신)
+        selectedImage: Boolean = false,
+    ): FrameResult {
         // ML Kit에 넘기기 전 준비하거나 처리 중인 OCR 이미지.
         val image = work.image
         // 작업을 시작한 시각. 경과 시간 계산의 기준점
@@ -494,7 +523,12 @@ class MedicationCameraViewModel(
     }
 
     // 같은 세션에서 같은 정규화 이름의 사전 조회 결과와 진행 중 요청을 재사용한다.
-    private suspend fun cachedCandidates(query: String, token: Long): List<MedicationCandidateGroup> {
+    private suspend fun cachedCandidates(
+        // 로컬 약품 사전에서 후보를 조회할 OCR 인식 약 이름 문자열
+        query: String,
+        // 현재 스캔 세션 유효성을 검증할 세션 번호
+        token: Long,
+    ): List<MedicationCandidateGroup> {
         if (token != session) throw CancellationException("Obsolete scan session")
         // 약 이름 비교를 위해 정규화한 검색 키
         val key = DrugNameText.searchKey(query)
@@ -514,7 +548,10 @@ class MedicationCameraViewModel(
     }
 
     // 앞서 들어온 프레임부터 완료 결과를 누적한다. 충분한 프레임에서 후보가 확인되면 선택 화면으로 전환한다.
-    private fun drainResults(token: Long) {
+    private fun drainResults(
+        // 완료된 프레임 결과를 현재 세션과 대조하기 위한 세션 번호
+        token: Long,
+    ) {
         // 완료가 역순이어도 수신 순서대로만 합친다. 먼저 끝난 결과도 작업 슬롯을 유지한다.
         while (token == session && frameWork.firstOrNull()?.phase == Phase.READY) {
             // 작업을 수행한 뒤 받은 결과
@@ -544,7 +581,10 @@ class MedicationCameraViewModel(
     }
 
     // 카메라에 표시할 인식·사전 검색 진행 상태와 작업 중인 프레임 수를 갱신한다.
-    private fun publishBusy(message: String? = null) {
+    private fun publishBusy(
+        // 카메라 하단에 새로 덮어쓸 진행 안내 문구(null이면 기존 문구 유지)
+        message: String? = null,
+    ) {
         if (!state.value.cameraOpen) return
         update(state.value.copy(isRecognizing = frameWork.any { it.phase == Phase.RECOGNIZING },
             isMatching = frameWork.any { it.phase == Phase.MATCHING }, inFlightFrames = frameWork.size,
@@ -568,7 +608,12 @@ class MedicationCameraViewModel(
     }
 
     // 후보 화면에서 선택한 그룹의 품목코드가 유효하면 선택 상태를 갱신한다.
-    fun selectCandidate(groupId: String, itemSeq: String) {
+    fun selectCandidate(
+        // 후보를 선택할 약 이름 그룹의 ID
+        groupId: String,
+        // 사용자가 라디오 버튼으로 고른 약품의 품목코드
+        itemSeq: String,
+    ) {
         // 한 인식 줄에 대응하는 약품 후보 그룹.
         val group = state.value.groups.firstOrNull { it.id == groupId } ?: return
         if (group.candidates.none { it.itemSeq == itemSeq }) return
@@ -576,7 +621,10 @@ class MedicationCameraViewModel(
     }
 
     // 후보 화면에서 선택하지 않을 약 이름 그룹을 빼고 남은 후보 또는 재스캔을 표시한다.
-    fun excludeGroup(groupId: String) {
+    fun excludeGroup(
+        // 후보 목록에서 제외할 약 이름 그룹의 ID
+        groupId: String,
+    ) {
         // 제외한 후보 그룹을 뺀 뒤 선택 화면에 남은 약 목록.
         val remaining = state.value.groups.filterNot { it.id == groupId }
         saved.remove<String>("choice:$groupId")
@@ -630,7 +678,10 @@ class MedicationCameraViewModel(
 }
 
 // 후보 팝업이 화면 재생성 후 복원되도록 그룹과 약 목록을 문자열로 저장한다.
-private fun encodeGroups(groups: List<MedicationCandidateGroup>): String = JSONArray().apply {
+private fun encodeGroups(
+    // SavedStateHandle에 직렬화해 저장할 약 이름 후보 그룹 목록
+    groups: List<MedicationCandidateGroup>,
+): String = JSONArray().apply {
     groups.forEach { group -> put(JSONObject().put("id", group.id).put("text", group.recognizedText).put("exact", group.exact)
         .put("observations", group.observationCount).put("needsReview", group.needsReview).put("formCorrected", group.formCorrected)
         .put("candidates", JSONArray().apply {
@@ -639,7 +690,10 @@ private fun encodeGroups(groups: List<MedicationCandidateGroup>): String = JSONA
 }.toString()
 
 // SavedStateHandle의 후보 정보를 읽어 OCR 후보 팝업 상태를 복원한다.
-private fun restoreGroups(serialized: String?): List<MedicationCandidateGroup> = runCatching {
+private fun restoreGroups(
+    // SavedStateHandle에 저장되어 있던 후보 그룹 JSON 문자열(없으면 null)
+    serialized: String?,
+): List<MedicationCandidateGroup> = runCatching {
     // 선택 화면에 보여 주거나 상태 복원에 사용할 약 이름 후보 그룹 목록.
     val groups = JSONArray(serialized ?: "[]")
     (0 until groups.length()).map { index ->
@@ -658,7 +712,10 @@ private fun restoreGroups(serialized: String?): List<MedicationCandidateGroup> =
 }.getOrDefault(emptyList())
 
 // 이미 선택을 마친 약 이름 결과를 SavedStateHandle에서 복원한다.
-private fun restoreSelectedResult(saved: SavedStateHandle): MedicationOcrResult? {
+private fun restoreSelectedResult(
+    // 확정된 OCR 선택 결과(배치 ID·약품 목록)를 읽어 올 SavedStateHandle
+    saved: SavedStateHandle,
+): MedicationOcrResult? {
     // 약 추가 폼이 같은 OCR 선택 결과를 다시 넣지 않도록 구분하는 ID.
     val batch = saved.get<String>("selectedBatch") ?: return null
     // 후보 그룹과 선택 품목을 식별하는 ID 목록.

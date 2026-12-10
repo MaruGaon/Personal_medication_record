@@ -25,7 +25,12 @@ import kotlinx.coroutines.sync.withLock
 /** 완성된 사전을 SQLite에 저장한다. 큰 BLOB은 CursorWindow 크기보다 작은 조각으로 나눈다. */
 internal class DrugDictionaryStore(private /* 파일 */ val file: File) {
     // 약품 카탈로그 해시와 체크섬이 맞는 사전 스냅샷을 복원한다.
-    suspend fun load(sourceHash: String, checkCancelled: () -> Unit = {}): DrugDictionarySnapshot? = access.withLock {
+    suspend fun load(
+        // 캐시 유효성을 검증할 원본 카탈로그 DB의 SHA-256 해시
+        sourceHash: String,
+        // 장시간 복원 중 코루틴 취소 여부를 확인하는 콜백
+        checkCancelled: () -> Unit = {},
+    ): DrugDictionarySnapshot? = access.withLock {
         try {
             AtomicFile(file).openRead().use { }
             SQLiteDatabase.openDatabase(file.path, null,
@@ -62,7 +67,14 @@ internal class DrugDictionaryStore(private /* 파일 */ val file: File) {
     }
 
     // 약품 사전을 새로 만든 뒤 다음 앱 실행에서 재사용할 수 있도록 별도 DB에 저장한다.
-    suspend fun save(sourceHash: String, snapshot: DrugDictionarySnapshot, checkCancelled: () -> Unit = {}) = access.withLock {
+    suspend fun save(
+        // 스냅샷 메타데이터에 기록할 원본 카탈로그 DB의 SHA-256 해시
+        sourceHash: String,
+        // SQLite에 청크 단위로 직렬화해 저장할 약품 사전 스냅샷
+        snapshot: DrugDictionarySnapshot,
+        // 장시간 저장 중 코루틴 취소 여부를 확인하는 콜백
+        checkCancelled: () -> Unit = {},
+    ) = access.withLock {
         // 사전 SQLite 파일을 준비할 상위 디렉터리.
         val parent = requireNotNull(file.parentFile)
         check(parent.isDirectory || parent.mkdirs()) { "Cannot prepare dictionary folder" }
@@ -140,12 +152,22 @@ internal class DrugDictionaryStore(private /* 파일 */ val file: File) {
         var chunkCount = 0
             private set
         // 사전 스냅샷을 직렬화할 때 한 바이트를 청크 저장소로 넘긴다.
-        override fun write(value: Int) {
+        override fun write(
+            // 청크 버퍼에 기록할 단일 바이트 값
+            value: Int,
+        ) {
             buffer[used++] = value.toByte()
             if (used == buffer.size) flush()
         }
         // 직렬화 버퍼의 바이트 범위를 분할해 SQLite 청크 단위로 저장한다.
-        override fun write(bytes: ByteArray, offset: Int, length: Int) {
+        override fun write(
+            // 기록할 원본 바이트 배열
+            bytes: ByteArray,
+            // 배열에서 읽기 시작할 오프셋
+            offset: Int,
+            // 기록할 바이트 길이
+            length: Int,
+        ) {
             // 현재 읽거나 처리 중인 위치
             var position = offset
             // 사전 데이터를 입력이나 출력 버퍼로 옮긴 뒤 남은 바이트 수.
@@ -194,7 +216,14 @@ internal class DrugDictionaryStore(private /* 파일 */ val file: File) {
         // 사전 복원에서 현재 청크의 한 바이트를 반환한다.
         override fun read(): Int = if (availableChunk()) chunk[position++].toInt() and 255 else -1
         // 스냅샷 역직렬화가 요청한 범위만큼 청크에서 버퍼로 복사한다.
-        override fun read(bytes: ByteArray, offset: Int, length: Int): Int {
+        override fun read(
+            // 읽은 바이트를 채워 넣을 대상 버퍼
+            bytes: ByteArray,
+            // 대상 버퍼에 쓰기 시작할 오프셋
+            offset: Int,
+            // 요청한 최대 읽기 바이트 길이
+            length: Int,
+        ): Int {
             if (length == 0) return 0
             if (!availableChunk()) return -1
             // 청크를 저장하거나 읽기 위해 계산한 데이터 길이.

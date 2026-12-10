@@ -76,12 +76,19 @@ internal val FormBorder = Color(0xFFDCE1ED)
 // 대표 이름과 개별 약 이름에 사용하는 공통 OutlinedTextField를 그린다.
 @Composable
 internal fun MedicationNameField(
+    // 입력란에 표시할 현재 약 이름 문자열
     value: String,
+    // 사용자가 입력값을 바꿀 때 새 문자열을 전달하는 콜백
     onValueChange: (String) -> Unit,
+    // 입력란이 비어 있을 때 표시할 힌트 문구
     placeholder: String,
+    // 입력란 라벨과 접근성 설명에 사용할 문구
     description: String,
+    // 입력란 왼쪽에 표시할 아이콘 종류
     icon: AddFormIconType,
+    // 외부에서 전달하는 레이아웃 Modifier
     modifier: Modifier = Modifier,
+    // 입력란 오른쪽 삭제 버튼 클릭 시 호출할 콜백(null이면 버튼 숨김)
     onRemove: (() -> Unit)? = null,
 ) {
     OutlinedTextField(
@@ -106,14 +113,23 @@ internal fun MedicationNameField(
 // 약 등록에서는 복용 일수, 수정에서는 추가·차감하거나 기간으로 전환할 복용 일수를 입력받는다.
 @Composable
 internal fun MedicationSupplyDaysField(
+    // 입력란에 표시할 복용 일수 문자열(숫자 또는 빈 문자열)
     value: String,
+    // 입력 값이 바뀔 때 숫자 문자열을 초안에 반영하는 콜백
     onValueChange: (String) -> Unit,
+    // 입력 결과 예정 회차 수가 최대 허용치(3,000회)를 초과해 오류를 표시할지 여부
     exceedsIntakeLimit: Boolean,
+    // 외부에서 전달하는 레이아웃 Modifier
     modifier: Modifier = Modifier,
+    // 약 수정 화면인지 여부(false면 신규 등록용 복용 일수 입력)
     isEditing: Boolean = false,
+    // 계속 복용 약을 수정 중인지 여부(true면 기간 지정 전환용 라벨·안내 표시)
     isOngoingEdit: Boolean = false,
+    // 기간 지정 약 수정에서 '일수 빼기' 모드가 선택되었는지 여부(false면 일수 추가)
     subtractMode: Boolean = false,
+    // '일수 추가 / 일수 빼기' 모드 전환 버튼을 눌렀을 때 새 모드(true=빼기)를 전달하는 콜백
     onSubtractModeChanged: ((Boolean) -> Unit)? = null,
+    // 현재 모드에서 입력 가능한 최대 일수(0이면 입력란 비활성화 및 사유 안내 표시)
     maxDays: Int = MedicationRegistration.MAX_SUPPLY_DAYS,
 ) {
     // 토스트 안내 표시에 사용하는 안드로이드 컨텍스트
@@ -218,9 +234,13 @@ internal fun MedicationSupplyDaysField(
 // 약 수정 화면에서 복용 일수 추가·빼기 모드를 전환하는 선택 버튼이다.
 @Composable
 private fun SupplyDaysModeButton(
+    // 버튼 중앙에 표시할 모드 이름(예: 일수 추가, 일수 빼기)
     label: String,
+    // 현재 이 모드가 선택되어 있는지 여부
     selected: Boolean,
+    // 선택되지 않은 상태에서 버튼을 눌렀을 때 모드를 전환하는 콜백
     onClick: () -> Unit,
+    // 외부에서 전달하는 레이아웃 Modifier
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -245,9 +265,13 @@ private fun SupplyDaysModeButton(
 // 개별 약의 1회 복용량과 정·포·캡슐 단위 선택을 그린다.
 @Composable
 internal fun MedicationDoseField(
+    // 현재 복용량·단위·유효성 정보를 담은 개별 약 입력 상태
     input: MedicationNameInput,
+    // 복용량 입력 문자열이 바뀔 때 호출하는 콜백
     onValueChange: (String) -> Unit,
+    // 단위 드롭다운에서 정·포·캡슐 중 하나를 선택했을 때 호출하는 콜백
     onUnitChanged: (String) -> Unit,
+    // 외부에서 전달하는 레이아웃 Modifier
     modifier: Modifier = Modifier,
 ) {
     // 약의 1회 복용량 입력을 검증했을 때 오류인지 여부.
@@ -298,7 +322,12 @@ internal fun MedicationDoseField(
 
 // 약 등록·수정에서 일요일부터 토요일까지 복용 요일을 고르는 버튼을 그린다.
 @Composable
-internal fun WeekdaySelector(selected: Set<MedicationWeekday>, onToggle: (MedicationWeekday) -> Unit) {
+internal fun WeekdaySelector(
+    // 현재 선택되어 있는 복용 요일 집합
+    selected: Set<MedicationWeekday>,
+    // 요일 버튼을 눌렀을 때 선택 상태를 토글할 요일을 전달하는 콜백
+    onToggle: (MedicationWeekday) -> Unit,
+) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         MedicationWeekday.entries.forEach { day ->
             // 약 입력 폼에서 해당 요일을 현재 복용일로 골랐는지 여부.
@@ -322,7 +351,14 @@ internal fun WeekdaySelector(selected: Set<MedicationWeekday>, onToggle: (Medica
 
 // 약 등록·수정의 복용 시간 한 행에서 시·분 선택과 제거 이벤트를 연결한다.
 @Composable
-internal fun MedicationTimeRow(input: MedicationTimeInput, onTimeChanged: (MedicationTime) -> Unit, onRemove: (() -> Unit)?) {
+internal fun MedicationTimeRow(
+    // 행 식별자와 현재 시·분 값을 담은 복용 시간 입력 상태
+    input: MedicationTimeInput,
+    // 시 또는 분 드롭다운에서 새 시각을 골랐을 때 호출하는 콜백
+    onTimeChanged: (MedicationTime) -> Unit,
+    // 이 복용 시간 행을 삭제할 때 호출하는 콜백(null이면 삭제 버튼 숨김)
+    onRemove: (() -> Unit)?,
+) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         TimeDropdown(input.time.hour, 0..23, stringResource(R.string.hour_unit), "hour_${input.id}",
@@ -341,7 +377,20 @@ internal fun MedicationTimeRow(input: MedicationTimeInput, onTimeChanged: (Medic
 // 복용 시간 행이 사용하는 시 또는 분 선택 메뉴를 그린다.
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
-private fun TimeDropdown(value: Int, range: IntRange, unit: String, tag: String, onSelected: (Int) -> Unit, modifier: Modifier) {
+private fun TimeDropdown(
+    // 현재 선택되어 있는 시(0~23) 또는 분(0~59) 숫자
+    value: Int,
+    // 드롭다운 목록에 표시할 선택 가능 숫자 범위
+    range: IntRange,
+    // 입력란 라벨과 접근성 설명에 사용할 단위 문자열(시/분)
+    unit: String,
+    // 테스트 태그 생성에 사용할 필드 식별 문자열
+    tag: String,
+    // 드롭다운에서 새 시 또는 분 값을 선택했을 때 호출하는 콜백
+    onSelected: (Int) -> Unit,
+    // 외부에서 전달하는 레이아웃 Modifier
+    modifier: Modifier,
+) {
     // 시간 또는 단위 선택 메뉴를 열어 둔 상태.
     var expanded by remember { mutableStateOf(false) }
     // 약 입력 요소의 포커스를 정리하는 Compose 관리자.
@@ -380,7 +429,10 @@ private fun TimeDropdown(value: Int, range: IntRange, unit: String, tag: String,
 
 // 약 등록·수정에서 복용 시간을 하나 더 추가하는 버튼을 표시한다.
 @Composable
-internal fun AddTimeButton(onClick: () -> Unit) {
+internal fun AddTimeButton(
+    // 복용 시간 추가 버튼을 눌렀을 때 새 시간 행을 추가하는 콜백
+    onClick: () -> Unit,
+) {
     Box(Modifier.size(52.dp).clip(CircleShape).background(Color(0xFFEBF2FF))
         .clickable(role = Role.Button, onClick = onClick)
         .localizedContentDescription(stringResource(R.string.add_intake_time)).testTag("add_time"), contentAlignment = Alignment.Center) {
@@ -390,7 +442,10 @@ internal fun AddTimeButton(onClick: () -> Unit) {
 
 // 약 등록·수정에 새 약 이름·복용량 묶음을 추가하는 버튼을 그린다.
 @Composable
-internal fun AddMedicineButton(onClick: () -> Unit) {
+internal fun AddMedicineButton(
+    // 약 추가 버튼을 눌렀을 때 새 개별 약 입력 카드를 추가하는 콜백
+    onClick: () -> Unit,
+) {
     Box(Modifier.fillMaxWidth().height(72.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFFF6F9FF))
         .drawBehind {
             // 너비
@@ -412,7 +467,14 @@ internal enum class AddFormIconType { BACK, PENCIL, PILL, DOWN, PLUS, CLOSE, CAM
 
 // 약 등록과 수정의 입력란 및 버튼에서 쓸 간단한 그림 아이콘을 그린다.
 @Composable
-internal fun AddFormIcon(type: AddFormIconType, color: Color, modifier: Modifier = Modifier) {
+internal fun AddFormIcon(
+    // 그릴 아이콘의 종류
+    type: AddFormIconType,
+    // 아이콘 선과 도형에 적용할 색상
+    color: Color,
+    // 아이콘 크기를 포함한 레이아웃 Modifier
+    modifier: Modifier = Modifier,
+) {
     Canvas(modifier) {
         // 처리 영역의 너비
         val w = size.width
@@ -421,7 +483,16 @@ internal fun AddFormIcon(type: AddFormIconType, color: Color, modifier: Modifier
         // 약 추가 양식 아이콘에 사용하는 선의 두께.
         val stroke = 2.2.dp.toPx()
         // 양식 아이콘을 그릴 때 기준 좌표의 선을 실제 Canvas 크기에 맞춘다.
-        fun line(x1: Float, y1: Float, x2: Float, y2: Float) =
+        fun line(
+            // 선 시작점의 가로 비율(0f~1f)
+            x1: Float,
+            // 선 시작점의 세로 비율(0f~1f)
+            y1: Float,
+            // 선 끝점의 가로 비율(0f~1f)
+            x2: Float,
+            // 선 끝점의 세로 비율(0f~1f)
+            y2: Float,
+        ) =
             drawLine(color, Offset(w * x1, h * y1), Offset(w * x2, h * y2), stroke, StrokeCap.Round)
         when (type) {
             AddFormIconType.BACK -> { line(.7f, .1f, .3f, .5f); line(.3f, .5f, .7f, .9f) }

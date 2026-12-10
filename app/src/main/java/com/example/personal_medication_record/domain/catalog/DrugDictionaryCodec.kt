@@ -13,7 +13,14 @@ internal object DrugDictionaryCodec {
     private const val MAX_COUNT = 2_000_000
 
     // 사전 저장소가 약 목록과 검색 인덱스를 디스크에 저장할 때 바이너리로 직렬화한다.
-    fun write(output: DataOutput, snapshot: DrugDictionarySnapshot, checkCancelled: () -> Unit = {}) {
+    fun write(
+        // 직렬화된 사전 바이너리를 기록할 출력 스트림
+        output: DataOutput,
+        // 디스크에 저장할 약품 목록 및 검색 인덱스 스냅샷
+        snapshot: DrugDictionarySnapshot,
+        // 직렬화 도중 작업 취소 여부를 확인하는 콜백
+        checkCancelled: () -> Unit = {},
+    ) {
         // 사전 저장 형식으로 문자열과 배열을 쓰는 객체.
         val writer = Writer(output, checkCancelled)
         output.writeInt(MAGIC)
@@ -44,7 +51,12 @@ internal object DrugDictionaryCodec {
     }
 
     // 사전 저장소가 바이너리에서 약 목록과 검색 인덱스를 복원한다.
-    fun read(input: DataInput, checkCancelled: () -> Unit = {}): DrugDictionarySnapshot {
+    fun read(
+        // 저장된 사전 바이너리를 읽어 들일 입력 스트림
+        input: DataInput,
+        // 역직렬화 도중 작업 취소 여부를 확인하는 콜백
+        checkCancelled: () -> Unit = {},
+    ): DrugDictionarySnapshot {
         // 저장 형식에서 문자열과 배열을 읽고 크기를 확인하는 객체.
         val reader = Reader(input, checkCancelled)
         require(input.readInt() == MAGIC && input.readInt() == VERSION) { "Unsupported dictionary format" }
@@ -83,13 +95,19 @@ internal object DrugDictionaryCodec {
 
     private class Writer(/* 현재 단계에서 내보내는 처리 결과 */ val output: DataOutput, /* 장시간 처리 중 취소 여부를 확인하는 콜백 */ val checkCancelled: () -> Unit) {
         // 사전 저장 형식에 문자열 길이와 UTF-8 데이터를 기록한다.
-        fun string(value: String) {
+        fun string(
+            // UTF-8 바이트로 변환해 기록할 문자열
+            value: String,
+        ) {
             // 사전 파일에 쓰거나 복원할 UTF-8 문자열 바이트.
             val bytes = value.toByteArray(Charsets.UTF_8)
             output.writeInt(bytes.size); output.write(bytes)
         }
         // 약 이름 및 검색 패턴 목록의 개수와 문자열을 기록한다.
-        fun strings(values: List<String>) {
+        fun strings(
+            // 개수와 함께 순서대로 기록할 문자열 목록
+            values: List<String>,
+        ) {
             output.writeInt(values.size)
             values.forEachIndexed { index, value ->
                 if (index % 256 == 0) checkCancelled()
@@ -97,7 +115,10 @@ internal object DrugDictionaryCodec {
             }
         }
         // 검색 인덱스의 정수 배열을 사전 저장 형식으로 기록한다.
-        fun ints(values: IntArray) {
+        fun ints(
+            // 길이와 함께 순서대로 기록할 정수 배열
+            values: IntArray,
+        ) {
             checkCancelled()
             output.writeInt(values.size)
             values.forEachIndexed { index, value ->
@@ -109,7 +130,10 @@ internal object DrugDictionaryCodec {
 
     private class Reader(/* 현재 처리 단계에 들어온 입력 */ val input: DataInput, /* 장시간 처리 중 취소 여부를 확인하는 콜백 */ val checkCancelled: () -> Unit) {
         // 사전을 복원할 때 길이가 지정 범위인지 검사해 잘못된 크기를 거른다.
-        fun count(maximum: Int = MAX_COUNT): Int = input.readInt().also { require(it in 0..maximum) }
+        fun count(
+            // 손상된 파일 방지를 위해 허용할 최대 항목 개수
+            maximum: Int = MAX_COUNT,
+        ): Int = input.readInt().also { require(it in 0..maximum) }
         // 저장된 길이를 검증한 뒤 사전의 UTF-8 문자열 한 건을 읽는다.
         fun string(): String {
             // 사전 파일에 쓰거나 복원할 UTF-8 문자열 바이트.
