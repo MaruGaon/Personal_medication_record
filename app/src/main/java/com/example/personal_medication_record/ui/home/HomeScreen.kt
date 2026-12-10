@@ -246,12 +246,21 @@ fun HomeScreen(
                     modifier = Modifier.testTag("home_empty_medications"))
             }
         }
-        items(items = uiState.medications, key = { "medication:${it.id}" }, contentType = { "medication" }) { medication ->
+        items(
+            items = uiState.medications,
+            key = { "medication:${it.id}" },
+            contentType = { if (uiState.canModifyMedications && !it.isArchived) "medication_swipeable" else "medication_static" },
+        ) { medication ->
             MedicationCard(
                 medication = medication,
                 onLongClick = { detailsId = medication.id },
                 onSwipeDelete = if (uiState.canModifyMedications && !medication.isArchived) ({ deletingId = medication.id }) else null,
-                modifier = Modifier.animateItem(),
+                // 날짜 전환 시 이전 카드가 fadeOut으로 겹쳐 보이지 않도록 페이드 애니메이션은 끄고, 오늘 날짜의 자리 이동만 유지한다.
+                modifier = if (uiState.canChangeIntakeStatus) {
+                    Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
+                } else {
+                    Modifier
+                },
                 onTakenChanged = onTakenChanged?.takeIf { uiState.canChangeIntakeStatus && !medication.isArchived }
                     ?.let { callback -> { taken: Boolean -> callback(medication, taken) } },
                 isChangingStatus = medication.recordId?.let { it in uiState.changingRecordIds } == true,
