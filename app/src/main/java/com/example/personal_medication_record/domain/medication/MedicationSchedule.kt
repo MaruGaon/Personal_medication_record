@@ -18,6 +18,18 @@ object MedicationSchedule {
         epochMillis: Long,
     ): String = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date(epochMillis))
 
+    // 어제 미복용 회차의 복용 완료 전환을 판별할 전일 현지 날짜(YYYY-MM-DD)를 구한다.
+    fun yesterdayAt(
+        // 전일 날짜를 계산할 기준 에폭 시각(ms)
+        epochMillis: Long,
+    ): String {
+        val calendar = Calendar.getInstance().apply {
+            timeInMillis = epochMillis
+            add(Calendar.DAY_OF_MONTH, -1)
+        }
+        return SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(calendar.time)
+    }
+
     // 미복용 보충에서 당일의 첫 슬롯을 놓치지 않도록 현지 날짜의 시작 시각을 구한다.
     fun startOfDay(
         // 해당 날짜의 자정(00:00:00.000) 시각을 구할 기준 에폭 시각(ms)

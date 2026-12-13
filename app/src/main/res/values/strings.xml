@@ -46,6 +46,8 @@
     <string name="color_yellow">노랑</string>
     <string name="colors">색상</string>
     <string name="confirm_delete">삭제하시겠습니까?</string>
+    <string name="confirm_yesterday_taken_title">어제 복용 완료로 변경할까요?</string>
+    <string name="confirm_yesterday_taken_message">%1$s (%2$s) 회차를 복용 완료로 표시합니다.\n변경 후에는 다시 미복용으로 되돌릴 수 없어요.</string>
     <string name="date_selector_description">%1$s %2$s요일</string>
     <string name="date_selector_today_description">오늘, %1$s %2$s요일</string>
     <string name="day_count">%1$d일</string>

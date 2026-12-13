@@ -816,8 +816,8 @@ abstract class MedicationDao {
         takenAt: Long?,
     ): Int
 
-    /** 당일 복용 상태와 연장 회차를 원자적으로 변경한다. */
-    // 홈 버튼에서 활성 묶음의 당일 회차인지 검증하고 상태와 보충 일정을 함께 반영한다.
+    /** 오늘(양방향) 또는 어제(미복용→복용 완료) 복용 상태와 연장 회차를 원자적으로 변경한다. */
+    // 홈 버튼에서 활성 묶음의 오늘·어제 회차인지 검증하고 상태와 보충 일정을 함께 반영한다.
     @Transaction
     open suspend fun setTakenAndReconcile(
         // 복용 상태를 변경할 회차 ID
@@ -832,7 +832,14 @@ abstract class MedicationDao {
         require(!intake.isArchived)
         val record = intake.record
         require(record.cancelledAt == null)
-        require(record.scheduledDate == MedicationSchedule.dateAt(now)) { "오늘 회차만 복용 상태를 바꿀 수 있습니다." }
+        val today = MedicationSchedule.dateAt(now)
+        val yesterday = MedicationSchedule.yesterdayAt(now)
+        val isToday = record.scheduledDate == today
+        val isYesterdayMarkTaken = record.scheduledDate == yesterday && taken
+        require(isToday || isYesterdayMarkTaken) {
+            if (record.scheduledDate == yesterday) "어제 회차는 미복용에서 복용 완료로만 변경할 수 있습니다."
+            else "오늘 또는 어제 회차만 복용 상태를 바꿀 수 있습니다."
+        }
         // 이전 화면 상태에서 같은 버튼 요청이 반복되어도 처음 완료 시각을 보존한다.
         if ((record.takenAt != null) == taken) return
         check(setTakenAt(id, if (taken) now else null) == 1) { "복용 횟수를 확인해 주세요." }

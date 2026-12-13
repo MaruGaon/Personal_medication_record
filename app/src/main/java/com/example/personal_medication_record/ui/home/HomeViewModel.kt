@@ -186,6 +186,7 @@ class HomeViewModel @Inject constructor(
             dateScrollRequest = selection?.takeIf { it.date == date }?.scrollRequest,
             recordScrollRequest = selection?.takeIf { it.date == date }?.recordScrollRequest,
             canChangeIntakeStatus = date == today,
+            canMarkYesterdayTaken = date == shiftDays(today, -1),
             canModifyMedications = date >= today,
             todayDateKey = today,
         )
@@ -450,7 +451,7 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    // 오늘 카드의 복용 상태를 바꿀 때 실제 버튼 시각을 Room에 전달하고 같은 회차의 중복 저장을 막는다.
+    // 오늘(양방향) 또는 어제(미복용→복용 완료) 카드의 복용 상태를 바꿀 때 실제 버튼 시각을 Room에 전달하고 중복 저장을 막는다.
     fun setTaken(
         // 복용 상태를 변경할 홈 복약 카드 항목
         medication: MedicationUiItem,
@@ -461,7 +462,11 @@ class HomeViewModel @Inject constructor(
         val recordId = medication.recordId ?: return
         // IO 작업이 대기하더라도 완료 시각은 실제 버튼을 누른 순간으로 저장한다.
         val changedAt = System.currentTimeMillis()
-        if (selectedDate.value != MedicationSchedule.dateAt(changedAt)) return
+        val today = MedicationSchedule.dateAt(changedAt)
+        val yesterday = MedicationSchedule.yesterdayAt(changedAt)
+        val isAllowed = selectedDate.value == today ||
+            (selectedDate.value == yesterday && taken && !medication.isTaken)
+        if (!isAllowed) return
         if (recordId in deletingRecords || recordId in changingRecords.value) return
         changingRecords.value += recordId
         viewModelScope.launch {

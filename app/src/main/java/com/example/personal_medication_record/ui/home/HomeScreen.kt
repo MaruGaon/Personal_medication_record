@@ -108,6 +108,8 @@ fun HomeScreen(
     var detailsId by rememberSaveable(uiState.selectedDateKey) { mutableStateOf<String?>(null) }
     // 삭제 확인 팝업에 표시할 복약 카드의 ID
     var deletingId by rememberSaveable(uiState.selectedDateKey) { mutableStateOf<String?>(null) }
+    // 어제 미복용 회차를 복용 완료로 변경하기 전 확인 팝업에 표시할 복약 카드의 ID
+    var confirmingYesterdayTakenId by rememberSaveable(uiState.selectedDateKey) { mutableStateOf<String?>(null) }
     // 홈에서 날짜나 약 카드 위치로 스크롤을 실행하는 Compose 코루틴 범위.
     val scope = rememberCoroutineScope()
     // 날짜 이동 요청을 구분하는 증가 번호
@@ -258,14 +260,20 @@ fun HomeScreen(
                 medication = medication,
                 onLongClick = { detailsId = medication.id },
                 onSwipeDelete = if (uiState.canModifyMedications && !medication.isArchived) ({ deletingId = medication.id }) else null,
-                // 날짜 전환 시 이전 카드가 fadeOut으로 겹쳐 보이지 않도록 페이드 애니메이션은 끄고, 오늘 날짜의 자리 이동만 유지한다.
-                modifier = if (uiState.canChangeIntakeStatus) {
+                // 날짜 전환 시 이전 카드가 fadeOut으로 겹쳐 보이지 않도록 페이드 애니메이션은 끄고, 상태 변경 가능한 날의 자리 이동만 유지한다.
+                modifier = if (uiState.canChangeIntakeStatus || uiState.canMarkYesterdayTaken) {
                     Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
                 } else {
                     Modifier
                 },
-                onTakenChanged = onTakenChanged?.takeIf { uiState.canChangeIntakeStatus && !medication.isArchived }
-                    ?.let { callback -> { taken: Boolean -> callback(medication, taken) } },
+                onTakenChanged = when {
+                    onTakenChanged == null || medication.isArchived -> null
+                    uiState.canChangeIntakeStatus -> { taken: Boolean -> onTakenChanged(medication, taken) }
+                    uiState.canMarkYesterdayTaken && !medication.isTaken -> { taken: Boolean ->
+                        if (taken) confirmingYesterdayTakenId = medication.id
+                    }
+                    else -> null
+                },
                 isChangingStatus = medication.recordId?.let { it in uiState.changingRecordIds } == true,
             )
         }
@@ -331,6 +339,35 @@ fun HomeScreen(
             onOpenDrugDetail = onOpenDrugDetail,
         )
     }
+
+    uiState.medications.firstOrNull { it.id == confirmingYesterdayTakenId }
+        ?.takeIf { uiState.canMarkYesterdayTaken && !it.isArchived && !it.isTaken && onTakenChanged != null }
+        ?.let { medication ->
+            AlertDialog(
+                onDismissRequest = { confirmingYesterdayTakenId = null },
+                title = { Text(stringResource(R.string.confirm_yesterday_taken_title)) },
+                text = {
+                    Text(
+                        stringResource(
+                            R.string.confirm_yesterday_taken_message,
+                            medication.name,
+                            medication.timeLabel,
+                        ),
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            confirmingYesterdayTakenId = null
+                            onTakenChanged?.invoke(medication, true)
+                        },
+                    ) { Text(stringResource(R.string.confirm)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmingYesterdayTakenId = null }) { Text(stringResource(R.string.cancel)) }
+                },
+            )
+        }
 
     uiState.medications.firstOrNull { it.id == deletingId }?.takeIf { uiState.canModifyMedications && !it.isArchived }?.let { medication ->
         // 직접 선택한 당일 미복용 회차도 삭제할지 여부

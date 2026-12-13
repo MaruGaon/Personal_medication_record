@@ -27,8 +27,10 @@ data class HomeUiState(
     val dateScrollRequest: DateSelectorScrollRequest? = null,
     // 지정된 복약 회차의 카드로 스크롤하라는 요청
     val recordScrollRequest: HomeRecordScrollRequest? = null,
-    // 선택 날짜가 오늘이어서 복용 상태를 바꿀 수 있는지 여부
+    // 선택 날짜가 오늘이어서 복용 상태를 양방향으로 바꿀 수 있는지 여부
     val canChangeIntakeStatus: Boolean = false,
+    // 선택 날짜가 어제여서 미복용 회차를 복용 완료로만 변경할 수 있는지 여부
+    val canMarkYesterdayTaken: Boolean = false,
     // 선택 날짜가 오늘 이후여서 약 일정을 수정·삭제할 수 있는지 여부
     val canModifyMedications: Boolean = false,
     // 복용 상태 저장 중이라 버튼을 잠시 비활성화할 회차 ID.
